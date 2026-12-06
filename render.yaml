@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: keng-download-engine
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: JOB_TTL_SECONDS
+        value: "1200"
+      - key: MAX_CONCURRENT_JOBS
+        value: "2"
+      - key: API_ACCESS_KEY
+        sync: false

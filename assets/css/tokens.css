@@ -1,0 +1,176 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt · posture: restrained · modes: light+dark · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, technical table layout is classic Cobalt; elevated with live URL classifier, multi-engine format ledger and zero-disk cloud stream indicator */
+
+:root {
+  color-scheme: light dark;
+
+  /* Light Mode — Cobalt OKLCH palette (anchor hue 250-262) */
+  --color-paper: oklch(98.6% 0.005 250);
+  --color-paper-2: oklch(96.2% 0.008 252);
+  --color-paper-3: oklch(93% 0.011 252);
+  --color-ink: oklch(21% 0.028 262);
+  --color-ink-2: oklch(36% 0.022 260);
+  --color-muted: oklch(47% 0.018 258);
+  --color-rule: oklch(89% 0.009 252);
+  --color-rule-2: oklch(80% 0.014 252);
+  --color-field-border: oklch(56% 0.018 258);
+
+  --color-accent: oklch(48% 0.19 258);
+  --color-accent-deep: oklch(40% 0.19 260);
+  --color-accent-edge: oklch(35% 0.16 260);
+  --color-accent-wash: oklch(94.5% 0.028 256);
+  --color-accent-ink: oklch(98.6% 0.005 250);
+  --color-focus: oklch(48% 0.19 258);
+
+  --color-ok: oklch(44% 0.13 158);
+  --color-ok-wash: oklch(94.5% 0.028 158);
+  --color-warn: oklch(48% 0.13 72);
+  --color-warn-wash: oklch(95% 0.032 76);
+  --color-error: oklch(48% 0.18 25);
+  --color-error-wash: oklch(95% 0.028 25);
+
+  --color-graphite: oklch(21% 0.024 262);
+  --color-graphite-2: oklch(26.5% 0.026 262);
+  --color-graphite-ink: oklch(93% 0.010 250);
+  --color-graphite-muted: oklch(70% 0.020 256);
+  --color-graphite-token: oklch(76% 0.13 254);
+
+  --color-key-face: oklch(99.2% 0.004 250);
+  --color-key-edge: oklch(78% 0.016 254);
+  --color-backdrop: oklch(18% 0.02 258 / 0.56);
+
+  /* Typography — two families + one monospace outlier for machine values */
+  --font-display: "Familjen Grotesk", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, monospace;
+
+  /* App screen fixed scale (ratio ~1.15 from 16px body) */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --tracking-display: -0.024em;
+  --body-weight: 400;
+
+  /* Spacing scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+
+  /* Geometry & shadows */
+  --radius-card: 8px;
+  --radius-input: 6px;
+  --radius-sm: 4px;
+  --cut: 8px;
+  --cut-l: 14px;
+  --rule-hair: 1px;
+  --container-max: 76rem;
+  --banner-height: 58px;
+
+  --shadow-card: 0 1px 2px oklch(21% 0.028 262 / 0.06);
+  --shadow-key: 0 2px 0 0 var(--color-key-edge), 0 4px 6px -3px oklch(21% 0.028 262 / 0.22);
+  --shadow-key-accent: 0 2px 0 0 var(--color-accent-edge), 0 4px 6px -3px oklch(30% 0.12 260 / 0.36);
+  --shadow-key-press: inset 0 1px 2px oklch(21% 0.028 262 / 0.16);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.64, 0, 0.78, 0);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+
+  /* Z-index ladder */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+}
+
+/* Re-derived Dark Mode — same anchor hue 250-262, lighter elevation steps, shadows off */
+[data-mode="dark"] {
+  --color-paper: oklch(14.5% 0.012 254);
+  --color-paper-2: oklch(18.5% 0.014 254);
+  --color-paper-3: oklch(22.5% 0.016 254);
+  --color-ink: oklch(94% 0.008 250);
+  --color-ink-2: oklch(78% 0.014 252);
+  --color-muted: oklch(66% 0.016 254);
+  --color-rule: oklch(29% 0.016 254);
+  --color-rule-2: oklch(38% 0.018 254);
+  --color-field-border: oklch(50% 0.018 256);
+
+  --color-accent: oklch(64% 0.155 256);
+  --color-accent-deep: oklch(56% 0.155 258);
+  --color-accent-edge: oklch(42% 0.13 258);
+  --color-accent-wash: oklch(23% 0.042 256);
+  --color-accent-ink: oklch(13% 0.015 258);
+  --color-focus: oklch(68% 0.16 256);
+
+  --color-ok: oklch(72% 0.13 158);
+  --color-ok-wash: oklch(22% 0.036 158);
+  --color-warn: oklch(78% 0.13 76);
+  --color-warn-wash: oklch(23% 0.036 76);
+  --color-error: oklch(70% 0.16 25);
+  --color-error-wash: oklch(22% 0.04 25);
+
+  --color-graphite: oklch(11.5% 0.014 256);
+  --color-graphite-2: oklch(17% 0.016 256);
+
+  --color-key-face: oklch(21% 0.016 254);
+  --color-key-edge: oklch(10.5% 0.014 256);
+  --color-backdrop: oklch(8% 0.012 256 / 0.72);
+
+  --shadow-card: inset 0 0 0 1px var(--color-rule);
+  --shadow-key: 0 2px 0 0 var(--color-key-edge);
+  --shadow-key-accent: 0 2px 0 0 var(--color-accent-edge);
+  --shadow-key-press: inset 0 1px 2px oklch(8% 0.012 256 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --color-paper: oklch(14.5% 0.012 254);
+    --color-paper-2: oklch(18.5% 0.014 254);
+    --color-paper-3: oklch(22.5% 0.016 254);
+    --color-ink: oklch(94% 0.008 250);
+    --color-ink-2: oklch(78% 0.014 252);
+    --color-muted: oklch(66% 0.016 254);
+    --color-rule: oklch(29% 0.016 254);
+    --color-rule-2: oklch(38% 0.018 254);
+    --color-field-border: oklch(50% 0.018 256);
+
+    --color-accent: oklch(64% 0.155 256);
+    --color-accent-deep: oklch(56% 0.155 258);
+    --color-accent-edge: oklch(42% 0.13 258);
+    --color-accent-wash: oklch(23% 0.042 256);
+    --color-accent-ink: oklch(13% 0.015 258);
+    --color-focus: oklch(68% 0.16 256);
+
+    --color-ok: oklch(72% 0.13 158);
+    --color-ok-wash: oklch(22% 0.036 158);
+    --color-warn: oklch(78% 0.13 76);
+    --color-warn-wash: oklch(23% 0.036 76);
+    --color-error: oklch(70% 0.16 25);
+    --color-error-wash: oklch(22% 0.04 25);
+
+    --color-graphite: oklch(11.5% 0.014 256);
+    --color-graphite-2: oklch(17% 0.016 256);
+
+    --color-key-face: oklch(21% 0.016 254);
+    --color-key-edge: oklch(10.5% 0.014 256);
+    --color-backdrop: oklch(8% 0.012 256 / 0.72);
+
+    --shadow-card: inset 0 0 0 1px var(--color-rule);
+    --shadow-key: 0 2px 0 0 var(--color-key-edge);
+    --shadow-key-accent: 0 2px 0 0 var(--color-accent-edge);
+    --shadow-key-press: inset 0 1px 2px oklch(8% 0.012 256 / 0.45);
+  }
+}

@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KengDown: เว็บแอปดาวน์โหลดจากทุกลิงก์</title>
+    <meta
+      name="description"
+      content="เว็บแอปดาวน์โหลดวิดีโอ เสียง และไฟล์จาก YouTube, X, Telegram, TikTok, MediaFire, Gofile, Pixeldrain, Google Drive และลิงก์ตรงทุกชนิด รองรับติดตั้งเป็น PWA"
+    />
+    <meta name="theme-color" content="#2457d6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="KengDown" />
+
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Pre-paint theme sync (prevents light/dark flash on reload) -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("kengdown.theme");
+          if (t === "light" || t === "dark") document.documentElement.dataset.mode = t;
+        } catch (e) {}
+      })();
+    </script>
+
+    <link rel="stylesheet" href="./assets/css/tokens.css" />
+    <link rel="stylesheet" href="./assets/css/base.css" />
+    <link rel="stylesheet" href="./assets/css/app.css" />
+  </head>
+
+  <body>
+    <div class="app-shell">
+      <!-- Top Navigation Bar -->
+      <header class="topbar">
+        <div class="topbar__inner">
+          <a href="./" class="brand" aria-label="KengDown หน้าหลัก">
+            <img
+              src="./assets/icons/icon.svg"
+              alt=""
+              width="30"
+              height="30"
+              class="brand__mark"
+            />
+            <span class="brand__name">KengDown</span>
+          </a>
+
+          <nav class="nav-tabs" role="tablist" aria-label="เมนูหลัก">
+            <button
+              type="button"
+              id="tab-download"
+              class="nav-tab"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-download"
+              data-tab="download"
+            >
+              <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16" stroke-linecap="square" />
+              </svg>
+              <span>ดาวน์โหลด</span>
+              <span id="badge-queue-count" class="nav-tab__count hidden">0</span>
+            </button>
+
+            <button
+              type="button"
+              id="tab-history"
+              class="nav-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-history"
+              data-tab="history"
+            >
+              <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2" stroke-linecap="square" />
+              </svg>
+              <span>ประวัติ</span>
+              <span id="badge-history-count" class="nav-tab__count">0</span>
+            </button>
+
+            <button
+              type="button"
+              id="tab-cloud"
+              class="nav-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-cloud"
+              data-tab="cloud"
+            >
+              <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M7 18h10a4 4 0 0 0 .9-7.9A5.5 5.5 0 0 0 7.2 8.2 3.5 3.5 0 0 0 7 18z" stroke-linecap="square" />
+              </svg>
+              <span>Cloud</span>
+            </button>
+          </nav>
+
+          <div class="topbar__actions">
+            <button
+              type="button"
+              id="btn-engine-status"
+              class="engine-pill engine-pill--direct"
+              title="ตรวจสอบและตั้งค่า Cloud Backend"
+            >
+              <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 2v4m0 12v4M4.9 4.9l2.8 2.8m8.6 8.6l2.8 2.8M2 12h4m12 0h4" stroke-linecap="square" />
+              </svg>
+              <span id="engine-status-label">กำลังตรวจสอบ</span>
+            </button>
+
+            <button
+              type="button"
+              id="btn-install-pwa"
+              class="key key--compact"
+              title="ติดตั้ง KengDown เป็นเว็บแอปบนหน้าจอ"
+            >
+              <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 3v11m0 0l-4-4m4 4l4-4M5 17v3h14v-3" stroke-linecap="square" />
+              </svg>
+              <span>ติดตั้งแอป</span>
+            </button>
+
+            <button
+              type="button"
+              id="btn-theme-toggle"
+              class="key key--icon"
+              aria-label="สลับโหมดสีสว่างและมืด"
+              title="สลับโหมดสีสว่างและมืด"
+            >
+              <svg id="icon-sun" class="icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4l1.4-1.4" />
+              </svg>
+              <svg id="icon-moon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="main">
+        <!-- ================================================================
+             TAB 1: UNIVERSAL DOWNLOAD WORKBENCH
+             ================================================================ -->
+        <section id="panel-download" class="view-panel" role="tabpanel" aria-labelledby="tab-download">
+          <div class="workbench-head">
+            <div class="workbench-head__copy">
+              <h1>ดาวน์โหลดจากทุกลิงก์</h1>
+              <p class="workbench-head__sub">
+                วางลิงก์ YouTube, X, Telegram, TikTok, MediaFire, Gofile, Pixeldrain, Google Drive หรือไฟล์ตรง เลือกความละเอียดแล้วบันทึกได้ทันที
+              </p>
+            </div>
+
+            <div class="stats-strip" aria-label="สถานะคิวปัจจุบัน">
+              <div class="stat-item">
+                <span id="stat-active" class="stat-item__value">0</span>
+                <span class="stat-item__label">กำลังโหลด</span>
+              </div>
+              <div class="stat-item">
+                <span id="stat-ready" class="stat-item__value">0</span>
+                <span class="stat-item__label">เสร็จแล้ว</span>
+              </div>
+              <div class="stat-item">
+                <span id="stat-mode" class="stat-item__value">Direct</span>
+                <span class="stat-item__label">เอนจิน</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dynamic Connection Notice (shown when operating without Cloud Backend) -->
+          <div id="direct-mode-banner" class="notice notice--warn hidden" role="status">
+            <div class="notice__text">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 9v4m0 4h.01M10.3 3.9L2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+              </svg>
+              <span>
+                ขณะนี้ทำงานในโหมดลิงก์ตรง (รองรับไฟล์ตรง, Google Drive, Dropbox, Pixeldrain, GitHub) หากต้องการโหลด YouTube, X, Telegram, MediaFire และ Gofile ให้เชื่อมต่อ Cloud Backend ฟรี
+              </span>
+            </div>
+            <button type="button" id="btn-banner-open-cloud" class="key key--compact">
+              ตั้งค่า Cloud Backend
+            </button>
+          </div>
+
+          <!-- URL Input Composer -->
+          <form id="composer-form" class="cut composer" novalidate>
+            <div class="composer__input-row">
+              <div class="composer__url-wrap field">
+                <label for="url-input" class="field__label">
+                  วางลิงก์ที่ต้องการดาวน์โหลด (วางได้ทีละ 1 ลิงก์ หรือหลายบรรทัดเพื่อเข้าคิวพร้อมกัน)
+                </label>
+                <textarea
+                  id="url-input"
+                  name="urls"
+                  class="textarea composer__textarea"
+                  rows="2"
+                  placeholder="https://www.youtube.com/watch?v=... หรือ https://x.com/... หรือ https://t.me/... หรือลิงก์ไฟล์"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="url-helper"
+                ></textarea>
+                <div class="composer__detected-bar">
+                  <div id="detected-chips" class="detected-chips">
+                    <span class="field__helper" id="url-helper">
+                      ระบบจะจำแนกแหล่งที่มาและเอนจินที่เหมาะสมให้อัตโนมัติเมื่อวางลิงก์
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="composer__side-actions">
+                <button type="submit" id="btn-inspect" class="key key--primary">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" stroke-linecap="square" />
+                  </svg>
+                  <span id="btn-inspect-label">วิเคราะห์ลิงก์</span>
+                </button>
+                <div class="section-bar__actions">
+                  <button type="button" id="btn-paste" class="key key--compact" title="วางลิงก์จากคลิปบอร์ด">
+                    <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <rect x="8" y="2" width="8" height="4" rx="1" />
+                      <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" />
+                    </svg>
+                    <span>วางลิงก์</span>
+                  </button>
+                  <button type="button" id="btn-clear-input" class="key key--compact" title="ล้างช่องข้อความ">
+                    ล้าง
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer__toolbar">
+              <div class="key-tray" role="group" aria-label="โหมดดาวน์โหลดเริ่มต้น">
+                <button type="button" class="tray-btn" data-mode="auto" aria-pressed="true">
+                  อัตโนมัติ (ดีที่สุด)
+                </button>
+                <button type="button" class="tray-btn" data-mode="video" aria-pressed="false">
+                  วิดีโอ MP4
+                </button>
+                <button type="button" class="tray-btn" data-mode="audio" aria-pressed="false">
+                  แยกเสียง MP3
+                </button>
+                <button type="button" class="tray-btn" data-mode="direct" aria-pressed="false">
+                  ไฟล์ต้นฉบับ
+                </button>
+              </div>
+
+              <button
+                type="button"
+                id="btn-toggle-advanced"
+                class="composer__options-toggle"
+                aria-expanded="false"
+                aria-controls="composer-advanced"
+              >
+                <svg class="icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="square" />
+                  <circle cx="9" cy="6" r="2" fill="currentColor" />
+                  <circle cx="15" cy="12" r="2" fill="currentColor" />
+                  <circle cx="10" cy="18" r="2" fill="currentColor" />
+                </svg>
+                <span>ตัวเลือกเสริม (เพลย์ลิสต์ / เสียง / cookies.txt)</span>
+              </button>
+            </div>
+
+            <div id="composer-advanced" class="composer__advanced hidden">
+              <div class="field">
+                <label for="select-audio-format" class="field__label">รูปแบบไฟล์เสียงเมื่อแยกเสียง</label>
+                <select id="select-audio-format" class="select">
+                  <option value="mp3">MP3 (320 kbps รองรับทุกอุปกรณ์)</option>
+                  <option value="m4a">M4A / AAC (ต้นฉบับขนาดเล็ก)</option>
+                  <option value="opus">Opus (คุณภาพสูงไฟล์เบา)</option>
+                  <option value="wav">WAV (ไม่บีบอัดสำหรับตัดต่อ)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <span class="field__label">การทำงานอัตโนมัติ</span>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="chk-include-playlist" />
+                  <span>แตกไฟล์ทั้งหมดเมื่อลิงก์เป็นเพลย์ลิสต์</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="chk-auto-save" checked />
+                  <span>สั่งบันทึกไฟล์ลงเครื่องอัตโนมัติเมื่อประมวลผลเสร็จ</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <label for="cookies-input" class="field__label">
+                  Cookies.txt เฉพาะเซสชันนี้ (ไม่บันทึกลงเซิร์ฟเวอร์)
+                </label>
+                <textarea
+                  id="cookies-input"
+                  class="textarea mono"
+                  rows="2"
+                  placeholder="# Netscape HTTP Cookie File (ใส่เฉพาะเมื่อเว็บต้องการยืนยันล็อกอิน)"
+                  spellcheck="false"
+                ></textarea>
+                <div class="section-bar__actions">
+                  <label class="key key--compact" for="cookies-file-picker">เลือกไฟล์ cookies.txt</label>
+                  <input id="cookies-file-picker" type="file" accept=".txt" class="sr-only" />
+                  <button type="button" id="btn-clear-cookies" class="key key--compact">ล้างคุกกี้</button>
+                </div>
+              </div>
+            </div>
+          </form>
+
+          <!-- Inspector Region (4 States: Empty / Loading Skeleton / Error / Full Result) -->
+          <section id="inspector-region" class="section-block" aria-live="polite">
+            <!-- State A: Empty capabilities ledger -->
+            <div id="inspector-empty" class="empty-box">
+              <p class="empty-box__lead">
+                พร้อมวิเคราะห์และดาวน์โหลดลิงก์หลากหลายประเภท รองรับทั้งวิดีโอความละเอียดสูง โพสต์โซเชียล โพสต์ Telegram สาธารณะ และเว็บฝากไฟล์
+              </p>
+              <div class="platform-matrix">
+                <div class="platform-group">
+                  <h2 class="platform-group__title">วิดีโอและเสียง (1,000+ เว็บ)</h2>
+                  <p class="platform-group__items">
+                    YouTube (4K / 1080p / MP3 / ซับไตเติล), X (Twitter), TikTok, Instagram, Facebook, Reddit, Twitch, Vimeo, Bilibili, SoundCloud
+                  </p>
+                </div>
+                <div class="platform-group">
+                  <h2 class="platform-group__title">Telegram และสื่อบนหน้าเว็บ</h2>
+                  <p class="platform-group__items">
+                    โพสต์สาธารณะ t.me/channel/post (วิดีโอ อัลบั้มรูป) และตัวสแกนไฟล์วิดีโอ เสียง หรือเอกสารที่ฝังอยู่ในหน้าเว็บทั่วไป
+                  </p>
+                </div>
+                <div class="platform-group">
+                  <h2 class="platform-group__title">เว็บฝากไฟล์และลิงก์ตรง</h2>
+                  <p class="platform-group__items">
+                    MediaFire, Gofile, Pixeldrain, Google Drive, Google Docs/Sheets/Slides, Dropbox, GitHub Releases/ZIP และลิงก์ไฟล์ตรงทุกนามสกุล
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- State B: Loading Skeleton -->
+            <div id="inspector-loading" class="cut skeleton-panel hidden" aria-busy="true">
+              <div class="skeleton-head">
+                <div class="skel skel--thumb"></div>
+                <div>
+                  <div class="skel skel--title"></div>
+                  <div class="skel skel--line"></div>
+                  <div class="skel skel--line"></div>
+                </div>
+              </div>
+              <div class="skel skel--row"></div>
+              <div class="skel skel--row"></div>
+              <div class="skel skel--row"></div>
+            </div>
+
+            <!-- State C: Error Diagnosis -->
+            <div id="inspector-error" class="notice notice--error hidden" role="alert">
+              <div class="notice__text">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v5m0 3h.01" stroke-linecap="square" />
+                </svg>
+                <span id="inspector-error-msg">ไม่สามารถวิเคราะห์ลิงก์ได้</span>
+              </div>
+              <div class="section-bar__actions">
+                <button type="button" id="btn-error-cloud" class="key key--compact hidden">
+                  ไปหน้าเชื่อมต่อ Cloud
+                </button>
+                <button type="button" id="btn-error-retry" class="key key--compact">
+                  ลองอีกครั้ง
+                </button>
+              </div>
+            </div>
+
+            <!-- State D: Full Inspected Result -->
+            <div id="inspector-result" class="cut result-panel hidden"></div>
+          </section>
+
+          <!-- Signature Section: Live Transfer Queue Table -->
+          <section id="queue-section" class="section-block" aria-labelledby="queue-heading">
+            <div class="section-bar">
+              <h2 id="queue-heading">คิวดาวน์โหลด</h2>
+              <div class="section-bar__actions">
+                <button type="button" id="btn-clear-finished" class="key key--compact hidden">
+                  ล้างรายการที่เสร็จแล้ว
+                </button>
+              </div>
+            </div>
+
+            <div id="queue-empty" class="empty-box">
+              <p class="empty-box__lead">
+                ยังไม่มีงานในคิว วางลิงก์ด้านบนแล้วกดวิเคราะห์ หรือวางหลายลิงก์พร้อมกันเพื่อส่งเข้าคิวดาวน์โหลดแบบขนาน
+              </p>
+            </div>
+
+            <div id="queue-table-wrap" class="table-wrap hidden">
+              <table class="ledger-table ledger-table--stack">
+                <thead>
+                  <tr>
+                    <th scope="col">ไฟล์และแหล่งที่มา</th>
+                    <th scope="col">สถานะและความคืบหน้า</th>
+                    <th scope="col">ความเร็ว</th>
+                    <th scope="col">ขนาด / เวลาที่เหลือ</th>
+                    <th scope="col" class="col-actions">คำสั่ง</th>
+                  </tr>
+                </thead>
+                <tbody id="queue-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ================================================================
+             TAB 2: DOWNLOAD HISTORY
+             ================================================================ -->
+        <section id="panel-history" class="view-panel hidden" role="tabpanel" aria-labelledby="tab-history">
+          <div class="workbench-head">
+            <div class="workbench-head__copy">
+              <h2>ประวัติการดาวน์โหลด</h2>
+              <p class="workbench-head__sub">
+                บันทึกเฉพาะในเบราว์เซอร์เครื่องนี้ (LocalStorage) ค้นหา คัดลอก หรือดึงกลับมาวิเคราะห์ซ้ำได้ทันที
+              </p>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="field filter-bar__search">
+              <label for="history-search" class="sr-only">ค้นหาประวัติการดาวน์โหลด</label>
+              <input
+                type="search"
+                id="history-search"
+                class="input"
+                placeholder="ค้นหาชื่อไฟล์ แพลตฟอร์ม หรือ URL..."
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="section-bar__actions">
+              <div class="key-tray" role="group" aria-label="กรองตามกลุ่มแพลตฟอร์ม">
+                <button type="button" class="tray-btn" data-hfilter="all" aria-pressed="true">ทั้งหมด</button>
+                <button type="button" class="tray-btn" data-hfilter="youtube" aria-pressed="false">YouTube</button>
+                <button type="button" class="tray-btn" data-hfilter="x" aria-pressed="false">X</button>
+                <button type="button" class="tray-btn" data-hfilter="telegram" aria-pressed="false">Telegram</button>
+                <button type="button" class="tray-btn" data-hfilter="file" aria-pressed="false">เว็บฝากไฟล์</button>
+              </div>
+              <button type="button" id="btn-clear-history" class="key key--compact key--danger hidden">
+                ล้างประวัติทั้งหมด
+              </button>
+            </div>
+          </div>
+
+          <div id="history-empty" class="empty-box">
+            <p class="empty-box__lead">ยังไม่มีประวัติการดาวน์โหลดในเครื่องนี้ เมื่อดาวน์โหลดไฟล์สำเร็จ รายการจะแสดงที่นี่อัตโนมัติ</p>
+            <div>
+              <button type="button" id="btn-history-go-download" class="key key--compact">
+                กลับไปหน้าดาวน์โหลด
+              </button>
+            </div>
+          </div>
+
+          <div id="history-table-wrap" class="table-wrap hidden">
+            <table class="ledger-table ledger-table--stack">
+              <thead>
+                <tr>
+                  <th scope="col">รายการ</th>
+                  <th scope="col">แหล่งที่มา</th>
+                  <th scope="col">รูปแบบ / ขนาด</th>
+                  <th scope="col">เวลา</th>
+                  <th scope="col" class="col-actions">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             TAB 3: CLOUD BACKEND SETUP & 1-CLICK DEPLOY
+             ================================================================ -->
+        <section id="panel-cloud" class="view-panel hidden" role="tabpanel" aria-labelledby="tab-cloud">
+          <div class="workbench-head">
+            <div class="workbench-head__copy">
+              <h2>เชื่อมต่อ Cloud Backend</h2>
+              <p class="workbench-head__sub">
+                เชื่อมต่อเอนจิน FastAPI + yt-dlp + ffmpeg บน Cloud (Hugging Face Spaces, Render หรือ Railway) เพื่อให้หน้า PWA ดาวน์โหลดได้ครบทั้ง YouTube, X, Telegram และเว็บฝากไฟล์
+              </p>
+            </div>
+          </div>
+
+          <div class="cloud-grid">
+            <form id="cloud-form" class="cut cloud-form" novalidate>
+              <h3>ตั้งค่าเซิร์ฟเวอร์เชื่อมต่อ</h3>
+
+              <div class="field">
+                <label for="api-base-input" class="field__label">Cloud Backend URL</label>
+                <input
+                  type="url"
+                  id="api-base-input"
+                  name="apiBase"
+                  class="input mono"
+                  placeholder="https://your-space.hf.space"
+                  autocomplete="url"
+                  aria-describedby="api-base-helper"
+                />
+                <span id="api-base-helper" class="field__helper">
+                  เว้นว่างหากเปิดเว็บแอปโดยตรงจาก URL ของ Cloud Backend เอง (Same-Origin)
+                </span>
+              </div>
+
+              <div class="field">
+                <label for="api-key-input" class="field__label">API Access Key (ไม่บังคับ)</label>
+                <input
+                  type="password"
+                  id="api-key-input"
+                  name="apiKey"
+                  class="input mono"
+                  placeholder="ใส่เฉพาะกรณีที่คุณตั้งค่า API_ACCESS_KEY บน Cloud เพื่อใช้ส่วนตัว"
+                  autocomplete="off"
+                />
+                <span class="field__helper">
+                  ส่งผ่าน Header X-API-Key เท่านั้น และระบบใช้ตั๋วดาวน์โหลดชั่วคราวเพื่อไม่ให้คีย์หลุดใน URL
+                </span>
+              </div>
+
+              <div class="cloud-form__actions">
+                <button type="submit" id="btn-save-cloud" class="key key--primary">
+                  บันทึกและทดสอบการเชื่อมต่อ
+                </button>
+                <button type="button" id="btn-reset-cloud" class="key">
+                  ล้างค่าและใช้โหมดอัตโนมัติ
+                </button>
+              </div>
+            </form>
+
+            <!-- Graphite Engine Diagnostic Console -->
+            <div class="graphite-pane">
+              <div class="graphite-pane__head">
+                <span>สถานะเอนจิน (GET /api/health)</span>
+                <button type="button" id="btn-retest-health" class="key key--compact">ทดสอบใหม่</button>
+              </div>
+              <pre id="cloud-diagnostics" class="graphite-pane__body"><span class="dim"># ยังไม่ได้เชื่อมต่อ Cloud Backend</span>
+status:  <span class="tok">direct-client-mode</span>
+yt-dlp:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend</span>
+ffmpeg:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend</span></pre>
+            </div>
+          </div>
+
+          <!-- Cloud Free-Tier Deploy Options -->
+          <section class="section-block" aria-labelledby="deploy-heading">
+            <h3 id="deploy-heading">วิธี Deploy Cloud Backend ฟรีใน 2 นาที</h3>
+
+            <div class="deploy-list">
+              <article class="deploy-item">
+                <h3>1. Hugging Face Spaces (แนะนำ: ฟรีแรงสุด)</h3>
+                <p class="empty-box__lead">ได้สเปก 2 vCPU และ RAM 16 GB ฟรี เหมาะกับการรวมไฟล์ 1080p/4K ด้วย ffmpeg</p>
+                <ol class="deploy-item__steps">
+                  <li>สร้าง Space ใหม่ที่ huggingface.co/new-space เลือก SDK เป็น Docker (Blank)</li>
+                  <li>เชื่อมหรือนำเข้าไฟล์จาก repo <span class="mono">prawitkeng-cmyk/keng-download-web</span></li>
+                  <li>รอ Build เสร็จแล้วนำลิงก์ <span class="mono">https://&lt;user&gt;-&lt;space&gt;.hf.space</span> มาวางด้านบน (หรือเปิดใช้งานหน้าเว็บตรงนั้นได้เลย)</li>
+                </ol>
+                <div>
+                  <a
+                    href="https://huggingface.co/new-space"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="key key--compact"
+                  >
+                    เปิด Hugging Face Spaces
+                  </a>
+                </div>
+              </article>
+
+              <article class="deploy-item">
+                <h3>2. Render.com Blueprint (คลิกเดียวจาก GitHub)</h3>
+                <p class="empty-box__lead">โปรเจกต์เตรียมไฟล์ render.yaml โซน Singapore พร้อม Docker ไว้ครบแล้ว</p>
+                <ol class="deploy-item__steps">
+                  <li>กดปุ่ม Deploy to Render ด้านล่างแล้วล็อกอินด้วย GitHub</li>
+                  <li>ตั้งค่า <span class="mono">API_ACCESS_KEY</span> (ถ้าต้องการล็อกใช้คนเดียว) แล้วกด Apply</li>
+                  <li>นำ URL <span class="mono">https://keng-download-engine.onrender.com</span> มาใส่ในช่องด้านบน</li>
+                </ol>
+                <div>
+                  <a
+                    href="https://render.com/deploy?repo=https://github.com/prawitkeng-cmyk/keng-download-web"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="key key--compact"
+                  >
+                    Deploy บน Render ทันที
+                  </a>
+                </div>
+              </article>
+
+              <article class="deploy-item">
+                <h3>3. Railway / VPS / Docker Compose</h3>
+                <p class="empty-box__lead">รันคอนเทนเนอร์เดียวได้ทั้ง API เอนจินและหน้าเว็บ PWA ครบจบ</p>
+                <div class="cmd-chip">
+                  <code id="cmd-docker">docker compose up -d --build</code>
+                  <button type="button" class="key key--compact" data-copy-target="cmd-docker">คัดลอก</button>
+                </div>
+                <p class="field__helper">
+                  หมายเหตุ: ระบบรองรับลิงก์สาธารณะและคุกกี้ส่วนตัวของคุณเอง ไม่ทำการปลดล็อก DRM หรือหลีกเลี่ยง CAPTCHA
+                </p>
+              </article>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <!-- Footer -->
+      <footer class="app-footer">
+        <div class="app-footer__inner">
+          <span>KengDown PWA: Universal Link Downloader</span>
+          <a
+            href="https://github.com/prawitkeng-cmyk/keng-download-web"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Repository และคู่มือ Deploy
+          </a>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Undo Snackbar -->
+    <div id="snackbar" class="snackbar hidden" role="status" aria-live="polite">
+      <span id="snackbar-text"></span>
+      <button type="button" id="snackbar-action" class="snackbar__btn hidden">เลิกทำ</button>
+    </div>
+
+    <!-- Native <dialog> for PWA Install Instructions -->
+    <dialog id="install-dialog" class="modal-dialog" aria-labelledby="install-dialog-title">
+      <div class="modal-dialog__head">
+        <h2 id="install-dialog-title">ติดตั้ง KengDown เป็นเว็บแอป (PWA)</h2>
+        <button type="button" id="btn-close-install-dialog" class="key key--compact">ปิด</button>
+      </div>
+      <div class="modal-dialog__body">
+        <p>ติดตั้งไว้บนหน้าจอหลักเพื่อเปิดใช้งานเต็มจอ และแชร์ลิงก์จากแอป YouTube, X หรือ Telegram เข้ามาดาวน์โหลดได้โดยตรง</p>
+        <ol class="deploy-item__steps">
+          <li><strong>Android (Chrome / Edge):</strong> แตะเมนูจุดสามจุดมุมขวาบน แล้วเลือก "เพิ่มลงในหน้าจอหลัก" หรือ "ติดตั้งแอป"</li>
+          <li><strong>iPhone / iPad (Safari):</strong> แตะปุ่มแชร์ด้านล่าง แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"</li>
+          <li><strong>PC / Mac (Chrome / Edge):</strong> คลิกไอคอนติดตั้งแอปที่แถบ URL ด้านบนขวา</li>
+        </ol>
+      </div>
+    </dialog>
+
+    <script type="module" src="./assets/js/app.js"></script>
+  </body>
+</html>

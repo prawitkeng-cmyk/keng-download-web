@@ -1,0 +1,48 @@
+{
+  "name": "KengDown — Universal Link Downloader",
+  "short_name": "KengDown",
+  "description": "เว็บแอปดาวน์โหลดจากทุกลิงก์: YouTube, X, Telegram, TikTok, MediaFire, Gofile, Pixeldrain, Google Drive และลิงก์ไฟล์ตรง",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#182032",
+  "theme_color": "#2457d6",
+  "lang": "th",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  }
+}
