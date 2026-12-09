@@ -1,7 +1,7 @@
 {
-  "name": "KengDown — Universal Link Downloader",
+  "name": "KengDown — YouTube MP4 / MP3 Downloader",
   "short_name": "KengDown",
-  "description": "เว็บแอปดาวน์โหลดจากทุกลิงก์: YouTube, X, Telegram, TikTok, MediaFire, Gofile, Pixeldrain, Google Drive และลิงก์ไฟล์ตรง",
+  "description": "เว็บแอปดาวน์โหลดวิดีโอ YouTube เป็นไฟล์ MP4 ความละเอียดสูง และแยกเสียง MP3 (320/192/128 kbps) รองรับติดตั้งเป็น PWA",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -9,7 +9,7 @@
   "background_color": "#182032",
   "theme_color": "#2457d6",
   "lang": "th",
-  "categories": ["utilities", "productivity"],
+  "categories": ["utilities", "multimedia"],
   "icons": [
     {
       "src": "./assets/icons/icon.svg",

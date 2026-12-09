@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>KengDown: เว็บแอปดาวน์โหลดจากทุกลิงก์</title>
+    <title>KengDown: ดาวน์โหลด YouTube เป็น MP4 / MP3</title>
     <meta
       name="description"
-      content="เว็บแอปดาวน์โหลดวิดีโอ เสียง และไฟล์จาก YouTube, X, Telegram, TikTok, MediaFire, Gofile, Pixeldrain, Google Drive และลิงก์ตรงทุกชนิด รองรับติดตั้งเป็น PWA"
+      content="เว็บแอปดาวน์โหลดวิดีโอ YouTube เป็นไฟล์ MP4 ความละเอียดสูง (4K / 1080p / 720p) และแยกเสียง MP3 (320 / 192 / 128 kbps) รองรับติดตั้งเป็น PWA"
     />
     <meta name="theme-color" content="#2457d6" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -151,14 +151,14 @@
       <!-- Main Workspace -->
       <main class="main">
         <!-- ================================================================
-             TAB 1: UNIVERSAL DOWNLOAD WORKBENCH
+             TAB 1: YOUTUBE MP4 / MP3 WORKBENCH
              ================================================================ -->
         <section id="panel-download" class="view-panel" role="tabpanel" aria-labelledby="tab-download">
           <div class="workbench-head">
             <div class="workbench-head__copy">
-              <h1>ดาวน์โหลดจากทุกลิงก์</h1>
+              <h1>ดาวน์โหลด YouTube (MP4 / MP3)</h1>
               <p class="workbench-head__sub">
-                วางลิงก์ YouTube, X, Telegram, TikTok, MediaFire, Gofile, Pixeldrain, Google Drive หรือไฟล์ตรง เลือกความละเอียดแล้วบันทึกได้ทันที
+                วางลิงก์วิดีโอ Shorts, YouTube Music หรือเพลย์ลิสต์ เลือกความละเอียด MP4 หรือแยกเสียง MP3 ได้ทันที
               </p>
             </div>
 
@@ -172,40 +172,40 @@
                 <span class="stat-item__label">เสร็จแล้ว</span>
               </div>
               <div class="stat-item">
-                <span id="stat-mode" class="stat-item__value">Direct</span>
-                <span class="stat-item__label">เอนจิน</span>
+                <span id="stat-mode" class="stat-item__value">MP4</span>
+                <span class="stat-item__label">รูปแบบเริ่มต้น</span>
               </div>
             </div>
           </div>
 
-          <!-- Dynamic Connection Notice (shown when operating without Cloud Backend) -->
-          <div id="direct-mode-banner" class="notice notice--warn hidden" role="status">
+          <!-- Notice Banner when Cloud Backend is not connected yet -->
+          <div id="backend-offline-banner" class="notice notice--warn hidden" role="status">
             <div class="notice__text">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M12 9v4m0 4h.01M10.3 3.9L2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
               </svg>
               <span>
-                ขณะนี้ทำงานในโหมดลิงก์ตรง (รองรับไฟล์ตรง, Google Drive, Dropbox, Pixeldrain, GitHub) หากต้องการโหลด YouTube, X, Telegram, MediaFire และ Gofile ให้เชื่อมต่อ Cloud Backend ฟรี
+                ยังไม่ได้เชื่อมต่อ Cloud Backend (yt-dlp + ffmpeg) กรุณาตั้งค่า URL เซิร์ฟเวอร์ในแท็บ Cloud เพื่อเริ่มดาวน์โหลด YouTube เป็น MP4 / MP3
               </span>
             </div>
             <button type="button" id="btn-banner-open-cloud" class="key key--compact">
-              ตั้งค่า Cloud Backend
+              ตั้งค่า Cloud
             </button>
           </div>
 
-          <!-- URL Input Composer -->
+          <!-- YouTube URL Composer -->
           <form id="composer-form" class="cut composer" novalidate>
             <div class="composer__input-row">
               <div class="composer__url-wrap field">
                 <label for="url-input" class="field__label">
-                  วางลิงก์ที่ต้องการดาวน์โหลด (วางได้ทีละ 1 ลิงก์ หรือหลายบรรทัดเพื่อเข้าคิวพร้อมกัน)
+                  วางลิงก์ YouTube (วางได้ทีละ 1 ลิงก์ หรือหลายบรรทัดเพื่อเข้าคิวพร้อมกัน)
                 </label>
                 <textarea
                   id="url-input"
                   name="urls"
                   class="textarea composer__textarea"
                   rows="2"
-                  placeholder="https://www.youtube.com/watch?v=... หรือ https://x.com/... หรือ https://t.me/... หรือลิงก์ไฟล์"
+                  placeholder="https://www.youtube.com/watch?v=... หรือ https://youtu.be/... หรือ https://youtube.com/shorts/..."
                   autocomplete="off"
                   spellcheck="false"
                   aria-describedby="url-helper"
@@ -213,7 +213,7 @@
                 <div class="composer__detected-bar">
                   <div id="detected-chips" class="detected-chips">
                     <span class="field__helper" id="url-helper">
-                      ระบบจะจำแนกแหล่งที่มาและเอนจินที่เหมาะสมให้อัตโนมัติเมื่อวางลิงก์
+                      รองรับเฉพาะลิงก์ YouTube (วิดีโอ, Shorts, YouTube Music และเพลย์ลิสต์)
                     </span>
                   </div>
                 </div>
@@ -225,7 +225,7 @@
                     <circle cx="11" cy="11" r="7" />
                     <path d="M20 20l-3.5-3.5" stroke-linecap="square" />
                   </svg>
-                  <span id="btn-inspect-label">วิเคราะห์ลิงก์</span>
+                  <span id="btn-inspect-label">วิเคราะห์วิดีโอ</span>
                 </button>
                 <div class="section-bar__actions">
                   <button type="button" id="btn-paste" class="key key--compact" title="วางลิงก์จากคลิปบอร์ด">
@@ -243,18 +243,12 @@
             </div>
 
             <div class="composer__toolbar">
-              <div class="key-tray" role="group" aria-label="โหมดดาวน์โหลดเริ่มต้น">
-                <button type="button" class="tray-btn" data-mode="auto" aria-pressed="true">
-                  อัตโนมัติ (ดีที่สุด)
-                </button>
-                <button type="button" class="tray-btn" data-mode="video" aria-pressed="false">
+              <div class="key-tray" role="group" aria-label="รูปแบบไฟล์เริ่มต้น">
+                <button type="button" class="tray-btn" data-mode="mp4" aria-pressed="true">
                   วิดีโอ MP4
                 </button>
-                <button type="button" class="tray-btn" data-mode="audio" aria-pressed="false">
-                  แยกเสียง MP3
-                </button>
-                <button type="button" class="tray-btn" data-mode="direct" aria-pressed="false">
-                  ไฟล์ต้นฉบับ
+                <button type="button" class="tray-btn" data-mode="mp3" aria-pressed="false">
+                  เสียง MP3
                 </button>
               </div>
 
@@ -271,18 +265,17 @@
                   <circle cx="15" cy="12" r="2" fill="currentColor" />
                   <circle cx="10" cy="18" r="2" fill="currentColor" />
                 </svg>
-                <span>ตัวเลือกเสริม (เพลย์ลิสต์ / เสียง / cookies.txt)</span>
+                <span>ตัวเลือกเสริม (คุณภาพ MP3 / เพลย์ลิสต์ / cookies.txt)</span>
               </button>
             </div>
 
             <div id="composer-advanced" class="composer__advanced hidden">
               <div class="field">
-                <label for="select-audio-format" class="field__label">รูปแบบไฟล์เสียงเมื่อแยกเสียง</label>
-                <select id="select-audio-format" class="select">
-                  <option value="mp3">MP3 (320 kbps รองรับทุกอุปกรณ์)</option>
-                  <option value="m4a">M4A / AAC (ต้นฉบับขนาดเล็ก)</option>
-                  <option value="opus">Opus (คุณภาพสูงไฟล์เบา)</option>
-                  <option value="wav">WAV (ไม่บีบอัดสำหรับตัดต่อ)</option>
+                <label for="select-mp3-bitrate" class="field__label">คุณภาพเสียง MP3 เริ่มต้น</label>
+                <select id="select-mp3-bitrate" class="select">
+                  <option value="320">320 kbps (คุณภาพสูงสุด)</option>
+                  <option value="192">192 kbps (มาตรฐานสมดุล)</option>
+                  <option value="128">128 kbps (ขนาดไฟล์เบา)</option>
                 </select>
               </div>
 
@@ -290,23 +283,23 @@
                 <span class="field__label">การทำงานอัตโนมัติ</span>
                 <label class="checkbox-row">
                   <input type="checkbox" id="chk-include-playlist" />
-                  <span>แตกไฟล์ทั้งหมดเมื่อลิงก์เป็นเพลย์ลิสต์</span>
+                  <span>แตกวิดีโอทั้งหมดเมื่อลิงก์เป็นเพลย์ลิสต์</span>
                 </label>
                 <label class="checkbox-row">
                   <input type="checkbox" id="chk-auto-save" checked />
-                  <span>สั่งบันทึกไฟล์ลงเครื่องอัตโนมัติเมื่อประมวลผลเสร็จ</span>
+                  <span>บันทึกไฟล์ลงเครื่องอัตโนมัติเมื่อแปลงเสร็จ</span>
                 </label>
               </div>
 
               <div class="field">
                 <label for="cookies-input" class="field__label">
-                  Cookies.txt เฉพาะเซสชันนี้ (ไม่บันทึกลงเซิร์ฟเวอร์)
+                  Cookies.txt เฉพาะเซสชันนี้ (สำหรับคลิปที่ YouTube ขอให้ยืนยันตัวตน)
                 </label>
                 <textarea
                   id="cookies-input"
                   class="textarea mono"
                   rows="2"
-                  placeholder="# Netscape HTTP Cookie File (ใส่เฉพาะเมื่อเว็บต้องการยืนยันล็อกอิน)"
+                  placeholder="# Netscape HTTP Cookie File (ไม่บันทึกถาวรบนเซิร์ฟเวอร์)"
                   spellcheck="false"
                 ></textarea>
                 <div class="section-bar__actions">
@@ -320,34 +313,32 @@
 
           <!-- Inspector Region (4 States: Empty / Loading Skeleton / Error / Full Result) -->
           <section id="inspector-region" class="section-block" aria-live="polite">
-            <!-- State A: Empty capabilities ledger -->
             <div id="inspector-empty" class="empty-box">
               <p class="empty-box__lead">
-                พร้อมวิเคราะห์และดาวน์โหลดลิงก์หลากหลายประเภท รองรับทั้งวิดีโอความละเอียดสูง โพสต์โซเชียล โพสต์ Telegram สาธารณะ และเว็บฝากไฟล์
+                ระบบเฉพาะทางสำหรับ YouTube แปลงเป็น MP4 และ MP3 พร้อมรวมภาพและเสียงด้วย ffmpeg บน Cloud
               </p>
               <div class="platform-matrix">
                 <div class="platform-group">
-                  <h2 class="platform-group__title">วิดีโอและเสียง (1,000+ เว็บ)</h2>
+                  <h2 class="platform-group__title">วิดีโอ MP4 ความละเอียดสูง</h2>
                   <p class="platform-group__items">
-                    YouTube (4K / 1080p / MP3 / ซับไตเติล), X (Twitter), TikTok, Instagram, Facebook, Reddit, Twitch, Vimeo, Bilibili, SoundCloud
+                    เลือกได้ตั้งแต่ 4K UHD, 2K QHD, 1080p Full HD, 720p HD, 480p และ 360p พร้อมรองรับฝังซับไตเติล
                   </p>
                 </div>
                 <div class="platform-group">
-                  <h2 class="platform-group__title">Telegram และสื่อบนหน้าเว็บ</h2>
+                  <h2 class="platform-group__title">แยกเสียง MP3 คมชัด</h2>
                   <p class="platform-group__items">
-                    โพสต์สาธารณะ t.me/channel/post (วิดีโอ อัลบั้มรูป) และตัวสแกนไฟล์วิดีโอ เสียง หรือเอกสารที่ฝังอยู่ในหน้าเว็บทั่วไป
+                    แปลงเสียงจากวิดีโอ YouTube และ YouTube Music เป็นไฟล์ MP3 ได้ทั้ง 320 kbps, 192 kbps และ 128 kbps
                   </p>
                 </div>
                 <div class="platform-group">
-                  <h2 class="platform-group__title">เว็บฝากไฟล์และลิงก์ตรง</h2>
+                  <h2 class="platform-group__title">Shorts เพลย์ลิสต์ และคิวรวม</h2>
                   <p class="platform-group__items">
-                    MediaFire, Gofile, Pixeldrain, Google Drive, Google Docs/Sheets/Slides, Dropbox, GitHub Releases/ZIP และลิงก์ไฟล์ตรงทุกนามสกุล
+                    วางหลายลิงก์พร้อมกันเพื่อเข้าคิว หรือแชร์ลิงก์ตรงจากแอป YouTube บนมือถือเข้าหน้าเว็บแอปได้เลย
                   </p>
                 </div>
               </div>
             </div>
 
-            <!-- State B: Loading Skeleton -->
             <div id="inspector-loading" class="cut skeleton-panel hidden" aria-busy="true">
               <div class="skeleton-head">
                 <div class="skel skel--thumb"></div>
@@ -362,7 +353,6 @@
               <div class="skel skel--row"></div>
             </div>
 
-            <!-- State C: Error Diagnosis -->
             <div id="inspector-error" class="notice notice--error hidden" role="alert">
               <div class="notice__text">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -373,7 +363,7 @@
               </div>
               <div class="section-bar__actions">
                 <button type="button" id="btn-error-cloud" class="key key--compact hidden">
-                  ไปหน้าเชื่อมต่อ Cloud
+                  ไปหน้าตั้งค่า Cloud
                 </button>
                 <button type="button" id="btn-error-retry" class="key key--compact">
                   ลองอีกครั้ง
@@ -381,11 +371,10 @@
               </div>
             </div>
 
-            <!-- State D: Full Inspected Result -->
             <div id="inspector-result" class="cut result-panel hidden"></div>
           </section>
 
-          <!-- Signature Section: Live Transfer Queue Table -->
+          <!-- Live Transfer Queue Table -->
           <section id="queue-section" class="section-block" aria-labelledby="queue-heading">
             <div class="section-bar">
               <h2 id="queue-heading">คิวดาวน์โหลด</h2>
@@ -398,7 +387,7 @@
 
             <div id="queue-empty" class="empty-box">
               <p class="empty-box__lead">
-                ยังไม่มีงานในคิว วางลิงก์ด้านบนแล้วกดวิเคราะห์ หรือวางหลายลิงก์พร้อมกันเพื่อส่งเข้าคิวดาวน์โหลดแบบขนาน
+                ยังไม่มีงานในคิว วางลิงก์ YouTube ด้านบนเพื่อเลือกความละเอียด MP4 / MP3 หรือวางหลายลิงก์เพื่อเข้าคิวพร้อมกัน
               </p>
             </div>
 
@@ -406,7 +395,7 @@
               <table class="ledger-table ledger-table--stack">
                 <thead>
                   <tr>
-                    <th scope="col">ไฟล์และแหล่งที่มา</th>
+                    <th scope="col">วิดีโอและรูปแบบ</th>
                     <th scope="col">สถานะและความคืบหน้า</th>
                     <th scope="col">ความเร็ว</th>
                     <th scope="col">ขนาด / เวลาที่เหลือ</th>
@@ -420,14 +409,14 @@
         </section>
 
         <!-- ================================================================
-             TAB 2: DOWNLOAD HISTORY
+             TAB 2: DOWNLOAD HISTORY (MP4 / MP3)
              ================================================================ -->
         <section id="panel-history" class="view-panel hidden" role="tabpanel" aria-labelledby="tab-history">
           <div class="workbench-head">
             <div class="workbench-head__copy">
               <h2>ประวัติการดาวน์โหลด</h2>
               <p class="workbench-head__sub">
-                บันทึกเฉพาะในเบราว์เซอร์เครื่องนี้ (LocalStorage) ค้นหา คัดลอก หรือดึงกลับมาวิเคราะห์ซ้ำได้ทันที
+                บันทึกเฉพาะในเบราว์เซอร์เครื่องนี้ (LocalStorage) ค้นหา กรองตาม MP4/MP3 หรือโหลดซ้ำได้ทันที
               </p>
             </div>
           </div>
@@ -439,18 +428,16 @@
                 type="search"
                 id="history-search"
                 class="input"
-                placeholder="ค้นหาชื่อไฟล์ แพลตฟอร์ม หรือ URL..."
+                placeholder="ค้นหาชื่อวิดีโอหรือลิงก์ YouTube..."
                 autocomplete="off"
               />
             </div>
 
             <div class="section-bar__actions">
-              <div class="key-tray" role="group" aria-label="กรองตามกลุ่มแพลตฟอร์ม">
+              <div class="key-tray" role="group" aria-label="กรองตามชนิดไฟล์">
                 <button type="button" class="tray-btn" data-hfilter="all" aria-pressed="true">ทั้งหมด</button>
-                <button type="button" class="tray-btn" data-hfilter="youtube" aria-pressed="false">YouTube</button>
-                <button type="button" class="tray-btn" data-hfilter="x" aria-pressed="false">X</button>
-                <button type="button" class="tray-btn" data-hfilter="telegram" aria-pressed="false">Telegram</button>
-                <button type="button" class="tray-btn" data-hfilter="file" aria-pressed="false">เว็บฝากไฟล์</button>
+                <button type="button" class="tray-btn" data-hfilter="mp4" aria-pressed="false">MP4</button>
+                <button type="button" class="tray-btn" data-hfilter="mp3" aria-pressed="false">MP3</button>
               </div>
               <button type="button" id="btn-clear-history" class="key key--compact key--danger hidden">
                 ล้างประวัติทั้งหมด
@@ -459,7 +446,7 @@
           </div>
 
           <div id="history-empty" class="empty-box">
-            <p class="empty-box__lead">ยังไม่มีประวัติการดาวน์โหลดในเครื่องนี้ เมื่อดาวน์โหลดไฟล์สำเร็จ รายการจะแสดงที่นี่อัตโนมัติ</p>
+            <p class="empty-box__lead">ยังไม่มีประวัติการดาวน์โหลด YouTube ในเครื่องนี้ เมื่อดาวน์โหลด MP4 หรือ MP3 สำเร็จจะแสดงที่นี่</p>
             <div>
               <button type="button" id="btn-history-go-download" class="key key--compact">
                 กลับไปหน้าดาวน์โหลด
@@ -471,9 +458,9 @@
             <table class="ledger-table ledger-table--stack">
               <thead>
                 <tr>
-                  <th scope="col">รายการ</th>
-                  <th scope="col">แหล่งที่มา</th>
-                  <th scope="col">รูปแบบ / ขนาด</th>
+                  <th scope="col">วิดีโอ</th>
+                  <th scope="col">ชนิดไฟล์</th>
+                  <th scope="col">คุณภาพ / ขนาด</th>
                   <th scope="col">เวลา</th>
                   <th scope="col" class="col-actions">จัดการ</th>
                 </tr>
@@ -484,14 +471,14 @@
         </section>
 
         <!-- ================================================================
-             TAB 3: CLOUD BACKEND SETUP & 1-CLICK DEPLOY
+             TAB 3: CLOUD BACKEND SETUP
              ================================================================ -->
         <section id="panel-cloud" class="view-panel hidden" role="tabpanel" aria-labelledby="tab-cloud">
           <div class="workbench-head">
             <div class="workbench-head__copy">
               <h2>เชื่อมต่อ Cloud Backend</h2>
               <p class="workbench-head__sub">
-                เชื่อมต่อเอนจิน FastAPI + yt-dlp + ffmpeg บน Cloud (Hugging Face Spaces, Render หรือ Railway) เพื่อให้หน้า PWA ดาวน์โหลดได้ครบทั้ง YouTube, X, Telegram และเว็บฝากไฟล์
+                เชื่อมต่อเอนจิน FastAPI + yt-dlp + ffmpeg บน Cloud (Render, Railway หรือ Docker) เพื่อให้หน้า PWA ดาวน์โหลด YouTube เป็น MP4 และ MP3 ได้เต็มประสิทธิภาพ
               </p>
             </div>
           </div>
@@ -507,7 +494,7 @@
                   id="api-base-input"
                   name="apiBase"
                   class="input mono"
-                  placeholder="https://your-space.hf.space"
+                  placeholder="https://keng-download-engine.onrender.com"
                   autocomplete="url"
                   aria-describedby="api-base-helper"
                 />
@@ -523,11 +510,11 @@
                   id="api-key-input"
                   name="apiKey"
                   class="input mono"
-                  placeholder="ใส่เฉพาะกรณีที่คุณตั้งค่า API_ACCESS_KEY บน Cloud เพื่อใช้ส่วนตัว"
+                  placeholder="ใส่เฉพาะกรณีตั้งค่า API_ACCESS_KEY บน Cloud เพื่อใช้ส่วนตัว"
                   autocomplete="off"
                 />
                 <span class="field__helper">
-                  ส่งผ่าน Header X-API-Key เท่านั้น และระบบใช้ตั๋วดาวน์โหลดชั่วคราวเพื่อไม่ให้คีย์หลุดใน URL
+                  ส่งผ่าน Header X-API-Key เท่านั้น และใช้ตั๋วดาวน์โหลดชั่วคราวเพื่อไม่เปิดเผยคีย์ใน URL
                 </span>
               </div>
 
@@ -548,42 +535,23 @@
                 <button type="button" id="btn-retest-health" class="key key--compact">ทดสอบใหม่</button>
               </div>
               <pre id="cloud-diagnostics" class="graphite-pane__body"><span class="dim"># ยังไม่ได้เชื่อมต่อ Cloud Backend</span>
-status:  <span class="tok">direct-client-mode</span>
-yt-dlp:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend</span>
-ffmpeg:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend</span></pre>
+status:  <span class="tok">offline</span>
+formats: <span class="tok">mp4, mp3</span>
+yt-dlp:  <span class="dim">รอเชื่อมต่อ Cloud Backend</span>
+ffmpeg:  <span class="dim">รอเชื่อมต่อ Cloud Backend</span></pre>
             </div>
           </div>
 
-          <!-- Cloud Free-Tier Deploy Options -->
+          <!-- Cloud Deploy Options -->
           <section class="section-block" aria-labelledby="deploy-heading">
             <h3 id="deploy-heading">วิธี Deploy Cloud Backend ฟรีใน 2 นาที</h3>
 
             <div class="deploy-list">
               <article class="deploy-item">
-                <h3>1. Hugging Face Spaces (แนะนำ: ฟรีแรงสุด)</h3>
-                <p class="empty-box__lead">ได้สเปก 2 vCPU และ RAM 16 GB ฟรี เหมาะกับการรวมไฟล์ 1080p/4K ด้วย ffmpeg</p>
+                <h3>1. Render.com Blueprint (แนะนำ: คลิกเดียวฟรี)</h3>
+                <p class="empty-box__lead">โปรเจกต์เตรียมไฟล์ render.yaml โซน Singapore พร้อม Docker + ffmpeg ไว้ครบแล้ว</p>
                 <ol class="deploy-item__steps">
-                  <li>สร้าง Space ใหม่ที่ huggingface.co/new-space เลือก SDK เป็น Docker (Blank)</li>
-                  <li>เชื่อมหรือนำเข้าไฟล์จาก repo <span class="mono">prawitkeng-cmyk/keng-download-web</span></li>
-                  <li>รอ Build เสร็จแล้วนำลิงก์ <span class="mono">https://&lt;user&gt;-&lt;space&gt;.hf.space</span> มาวางด้านบน (หรือเปิดใช้งานหน้าเว็บตรงนั้นได้เลย)</li>
-                </ol>
-                <div>
-                  <a
-                    href="https://huggingface.co/new-space"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="key key--compact"
-                  >
-                    เปิด Hugging Face Spaces
-                  </a>
-                </div>
-              </article>
-
-              <article class="deploy-item">
-                <h3>2. Render.com Blueprint (คลิกเดียวจาก GitHub)</h3>
-                <p class="empty-box__lead">โปรเจกต์เตรียมไฟล์ render.yaml โซน Singapore พร้อม Docker ไว้ครบแล้ว</p>
-                <ol class="deploy-item__steps">
-                  <li>กดปุ่ม Deploy to Render ด้านล่างแล้วล็อกอินด้วย GitHub</li>
+                  <li>กดปุ่ม Deploy บน Render ด้านล่างแล้วล็อกอินด้วย GitHub</li>
                   <li>ตั้งค่า <span class="mono">API_ACCESS_KEY</span> (ถ้าต้องการล็อกใช้คนเดียว) แล้วกด Apply</li>
                   <li>นำ URL <span class="mono">https://keng-download-engine.onrender.com</span> มาใส่ในช่องด้านบน</li>
                 </ol>
@@ -600,14 +568,34 @@ ffmpeg:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend
               </article>
 
               <article class="deploy-item">
-                <h3>3. Railway / VPS / Docker Compose</h3>
-                <p class="empty-box__lead">รันคอนเทนเนอร์เดียวได้ทั้ง API เอนจินและหน้าเว็บ PWA ครบจบ</p>
+                <h3>2. Railway / Koyeb / Hugging Face Docker</h3>
+                <p class="empty-box__lead">รองรับคอนเทนเนอร์ Docker มาตรฐาน เปิดใช้งานหน้า PWA จาก URL เซิร์ฟเวอร์ตรงๆ ได้ทันที</p>
+                <ol class="deploy-item__steps">
+                  <li>เชื่อมต่อ GitHub Repo <span class="mono">prawitkeng-cmyk/keng-download-web</span></li>
+                  <li>เลือก Build จาก <span class="mono">Dockerfile</span> (พอร์ตเริ่มต้น 7860 หรืออ่านจาก PORT อัตโนมัติ)</li>
+                  <li>นำ URL HTTPS ที่ได้มาทดสอบเชื่อมต่อในช่องด้านบน</li>
+                </ol>
+                <div>
+                  <a
+                    href="https://railway.app/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="key key--compact"
+                  >
+                    เปิด Railway
+                  </a>
+                </div>
+              </article>
+
+              <article class="deploy-item">
+                <h3>3. Docker Compose (รันเองบน VPS / PC)</h3>
+                <p class="empty-box__lead">คำสั่งเดียวได้ทั้งเอนจิน yt-dlp + ffmpeg และหน้าเว็บแอป PWA ครบจบ</p>
                 <div class="cmd-chip">
                   <code id="cmd-docker">docker compose up -d --build</code>
                   <button type="button" class="key key--compact" data-copy-target="cmd-docker">คัดลอก</button>
                 </div>
                 <p class="field__helper">
-                  หมายเหตุ: ระบบรองรับลิงก์สาธารณะและคุกกี้ส่วนตัวของคุณเอง ไม่ทำการปลดล็อก DRM หรือหลีกเลี่ยง CAPTCHA
+                  หมายเหตุ: ใช้สำหรับดาวน์โหลดวิดีโอสาธารณะและบัญชีที่มีสิทธิ์เข้าถึงเท่านั้น ไม่ปลดล็อก DRM
                 </p>
               </article>
             </div>
@@ -618,7 +606,7 @@ ffmpeg:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend
       <!-- Footer -->
       <footer class="app-footer">
         <div class="app-footer__inner">
-          <span>KengDown PWA: Universal Link Downloader</span>
+          <span>KengDown PWA: YouTube MP4 / MP3 Downloader</span>
           <a
             href="https://github.com/prawitkeng-cmyk/keng-download-web"
             target="_blank"
@@ -643,7 +631,7 @@ ffmpeg:  <span class="dim">ต้องเชื่อมต่อ Cloud Backend
         <button type="button" id="btn-close-install-dialog" class="key key--compact">ปิด</button>
       </div>
       <div class="modal-dialog__body">
-        <p>ติดตั้งไว้บนหน้าจอหลักเพื่อเปิดใช้งานเต็มจอ และแชร์ลิงก์จากแอป YouTube, X หรือ Telegram เข้ามาดาวน์โหลดได้โดยตรง</p>
+        <p>ติดตั้งไว้บนหน้าจอหลักเพื่อเปิดใช้งานเต็มจอ และกดแชร์วิดีโอจากแอป YouTube เข้ามาดาวน์โหลด MP4 / MP3 ได้โดยตรง</p>
         <ol class="deploy-item__steps">
           <li><strong>Android (Chrome / Edge):</strong> แตะเมนูจุดสามจุดมุมขวาบน แล้วเลือก "เพิ่มลงในหน้าจอหลัก" หรือ "ติดตั้งแอป"</li>
           <li><strong>iPhone / iPad (Safari):</strong> แตะปุ่มแชร์ด้านล่าง แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"</li>

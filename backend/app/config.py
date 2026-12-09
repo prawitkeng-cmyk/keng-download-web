@@ -27,8 +27,8 @@ def _env_list(name: str, default: list[str]) -> list[str]:
 class Settings:
     """Centralized runtime settings safe for Cloud free-tier deployments."""
 
-    APP_NAME: str = "KengDown Engine"
-    APP_VERSION: str = "1.0.0"
+    APP_NAME: str = "KengDown YouTube Engine"
+    APP_VERSION: str = "1.1.0"
 
     # Server bind (Hugging Face Spaces uses 7860, Render/Railway inject PORT)
     HOST: str = os.getenv("HOST", "0.0.0.0")
@@ -51,9 +51,6 @@ class Settings:
 
     # Optional server-level cookies.txt path (for self-managed cloud instances)
     SERVER_COOKIES_FILE: str = os.getenv("SERVER_COOKIES_FILE", "").strip()
-
-    # Optional Telegram Bot Token (for bot-accessible files)
-    TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 
     # Repo root for serving the PWA frontend from the same Cloud container
     REPO_ROOT: Path = Path(__file__).resolve().parents[2]

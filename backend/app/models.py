@@ -1,4 +1,4 @@
-"""Pydantic request and response models for the KengDown API."""
+"""Pydantic request and response models for KengDown YouTube MP4/MP3 API."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 
 class InspectRequest(BaseModel):
-    url: str = Field(..., description="Target URL to inspect")
+    url: str = Field(..., description="YouTube URL to inspect")
     cookies: str | None = Field(default=None, description="Optional Netscape cookies.txt text")
     include_playlist: bool = Field(default=False, description="Expand playlist entries if available")
 
@@ -16,18 +16,14 @@ class InspectRequest(BaseModel):
 class FormatOption(BaseModel):
     id: str
     label: str
-    ext: str
-    kind: Literal["video", "audio", "file", "image", "subtitle"] = "video"
+    ext: Literal["mp4", "mp3"]
+    kind: Literal["video", "audio"]
     resolution: str | None = None
     fps: int | None = None
     vcodec: str | None = None
     acodec: str | None = None
     filesize: int | None = None
     tbr: float | None = None
-    has_video: bool = True
-    has_audio: bool = True
-    direct_url: str | None = None
-    headers: dict[str, str] = Field(default_factory=dict)
     recommended: bool = False
 
 
@@ -35,32 +31,22 @@ class MediaEntry(BaseModel):
     id: str
     title: str
     url: str
-    ext: str | None = None
-    kind: Literal["video", "audio", "file", "image"] = "file"
-    filesize: int | None = None
     duration: float | None = None
     thumbnail: str | None = None
-    direct_url: str | None = None
-    headers: dict[str, str] = Field(default_factory=dict)
 
 
 class InspectResponse(BaseModel):
     url: str
-    platform: str
-    platform_label: str
-    engine: Literal["yt-dlp", "telegram", "filehost", "direct", "webpage"]
+    platform: Literal["youtube"] = "youtube"
+    platform_label: str = "YouTube"
+    engine: Literal["yt-dlp"] = "yt-dlp"
     title: str
     uploader: str | None = None
     duration: float | None = None
     thumbnail: str | None = None
     webpage_url: str | None = None
     filename: str | None = None
-    mime_type: str | None = None
-    filesize: int | None = None
     is_playlist: bool = False
-    can_direct_stream: bool = False
-    direct_url: str | None = None
-    direct_headers: dict[str, str] = Field(default_factory=dict)
     formats: list[FormatOption] = Field(default_factory=list)
     subtitles: list[str] = Field(default_factory=list)
     entries: list[MediaEntry] = Field(default_factory=list)
@@ -69,20 +55,17 @@ class InspectResponse(BaseModel):
 
 class DownloadRequest(BaseModel):
     url: str
-    mode: Literal["auto", "video", "audio", "direct"] = "auto"
+    mode: Literal["mp4", "mp3", "video", "audio", "auto"] = "mp4"
     format_id: str | None = None
-    audio_format: Literal["mp3", "m4a", "opus", "wav"] = "mp3"
+    mp3_bitrate: Literal["320", "192", "128"] = "320"
     subtitle_lang: str | None = None
-    filename: str | None = None
     cookies: str | None = None
-    direct_url: str | None = None
-    direct_headers: dict[str, str] = Field(default_factory=dict)
 
 
 class JobSnapshot(BaseModel):
     job_id: str
     url: str
-    platform: str
+    platform: str = "youtube"
     title: str
     status: Literal["queued", "inspecting", "downloading", "merging", "ready", "error", "canceled"]
     progress: float = 0.0
@@ -106,8 +89,8 @@ class HealthResponse(BaseModel):
     yt_dlp_version: str
     ffmpeg_available: bool
     ffmpeg_version: str | None = None
-    telegram_bot_configured: bool
     auth_required: bool
     active_jobs: int
     total_jobs: int
+    supported_formats: list[str] = Field(default_factory=lambda: ["mp4", "mp3"])
     supported_engines: list[str]

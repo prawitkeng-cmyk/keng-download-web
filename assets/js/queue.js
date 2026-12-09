@@ -1,13 +1,11 @@
-/* Transfer Queue manager — handles cloud yt-dlp jobs, zero-disk stream proxy, and client direct downloads */
+/* Transfer Queue manager for YouTube MP4 and MP3 downloads */
 
 import {
   cancelJobApi,
   createJobApi,
-  createStreamTicketApi,
   normalizeApiBase,
   subscribeJobProgress,
 } from "./api.js";
-import { classifyUrl } from "./detector.js";
 
 export function triggerBrowserDownload(url, filename = "") {
   const a = document.createElement("a");
@@ -32,114 +30,36 @@ export class TransferQueue {
     if (this.onChange) this.onChange(this.items);
   }
 
-  activeCount() {
-    return this.items.filter((i) =>
-      ["queued", "inspecting", "downloading", "merging", "streaming"].includes(i.status)
-    ).length;
-  }
-
-  /** Trigger a zero-disk direct download (via Cloud Stream Proxy if connected, else direct URL) */
-  async startDirectTransfer({ url, directUrl, filename, headers = {}, platform, platformLabel, formatLabel, filesize }) {
-    const conn = this.getConnection();
-    const id = `dir-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const item = {
-      id,
-      jobId: null,
-      kind: "direct",
-      url,
-      directUrl: directUrl || url,
-      headers,
-      platform: platform || classifyUrl(url).platform,
-      platformLabel: platformLabel || classifyUrl(url).label,
-      title: filename || url,
-      filename: filename || "download",
-      formatLabel: formatLabel || "Direct Stream",
-      status: "streaming",
-      progress: 35,
-      speed: null,
-      eta: null,
-      filesize: filesize || null,
-      downloadUrl: null,
-      error: null,
-      requestPayload: null,
-    };
-
-    this.items.unshift(item);
-    this.emit();
-
-    try {
-      let finalUrl = item.directUrl;
-      if (conn.backendConnected) {
-        const ticket = await createStreamTicketApi(conn.apiBase, conn.apiKey, {
-          url: item.directUrl,
-          filename: item.filename,
-          headers: item.headers,
-        });
-        finalUrl = ticket.absoluteUrl;
-      }
-
-      item.downloadUrl = finalUrl;
-      item.status = "ready";
-      item.progress = 100;
-      this.emit();
-
-      triggerBrowserDownload(finalUrl, item.filename);
-
-      if (this.onCompleted) {
-        this.onCompleted({
-          url: item.url,
-          title: item.title,
-          platform: item.platform,
-          platformLabel: item.platformLabel,
-          formatLabel: item.formatLabel,
-          filesize: item.filesize,
-        });
-      }
-    } catch (err) {
-      item.status = "error";
-      item.error = err.message || "ไม่สามารถสร้างลิงก์สตรีมดาวน์โหลดได้";
-      this.emit();
-    }
-    return item;
-  }
-
-  /** Queue a Cloud Backend job (yt-dlp + ffmpeg merge/audio conversion) */
-  async startCloudJob({
+  async startJob({
     url,
     title,
-    platform,
-    platformLabel,
-    mode = "auto",
+    mode = "mp4",
     formatId = null,
-    formatLabel = "Auto",
-    audioFormat = "mp3",
+    formatLabel = "MP4",
+    mp3Bitrate = "320",
     subtitleLang = null,
-    filename = null,
     cookies = null,
   }) {
     const conn = this.getConnection();
-    const id = `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const detected = classifyUrl(url);
+    const id = `yt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const ext = mode === "mp3" || (formatId || "").startsWith("audio:mp3") ? "mp3" : "mp4";
 
     const requestPayload = {
       url,
-      mode,
+      mode: ext,
       format_id: formatId,
-      audio_format: audioFormat,
+      mp3_bitrate: mp3Bitrate,
       subtitle_lang: subtitleLang || null,
-      filename: filename || null,
       cookies: cookies || null,
     };
 
     const item = {
       id,
       jobId: null,
-      kind: "cloud",
       url,
-      platform: platform || detected.platform,
-      platformLabel: platformLabel || detected.label,
+      ext,
       title: title || url,
-      filename: filename || null,
+      filename: null,
       formatLabel,
       status: "queued",
       progress: 0,
@@ -158,7 +78,7 @@ export class TransferQueue {
 
     if (!conn.backendConnected) {
       item.status = "error";
-      item.error = "ยังไม่ได้เชื่อมต่อ Cloud Backend สำหรับงานประมวลผลวิดีโอ/เสียง";
+      item.error = "ยังไม่ได้เชื่อมต่อ Cloud Backend กรุณาตั้งค่าในแท็บ Cloud ก่อนดาวน์โหลด";
       this.emit();
       return item;
     }
@@ -189,8 +109,7 @@ export class TransferQueue {
               this.onCompleted({
                 url: item.url,
                 title: item.title,
-                platform: item.platform,
-                platformLabel: item.platformLabel,
+                ext: item.ext,
                 formatLabel: item.formatLabel,
                 filesize: item.filesize,
               });
@@ -210,7 +129,7 @@ export class TransferQueue {
 
   _applySnapshot(item, snap, apiBase) {
     if (!snap) return;
-    if (snap.title && snap.title !== item.platformLabel) item.title = snap.title;
+    if (snap.title && snap.title !== "YouTube") item.title = snap.title;
     if (snap.filename) item.filename = snap.filename;
     if (snap.status) item.status = snap.status;
     if (typeof snap.progress === "number") item.progress = snap.progress;
@@ -248,31 +167,16 @@ export class TransferQueue {
   async retry(id) {
     const item = this.items.find((i) => i.id === id);
     if (!item) return;
-    await this.cancelOrRemove(id);
-    if (item.kind === "direct") {
-      return this.startDirectTransfer({
-        url: item.url,
-        directUrl: item.directUrl,
-        filename: item.filename,
-        headers: item.headers,
-        platform: item.platform,
-        platformLabel: item.platformLabel,
-        formatLabel: item.formatLabel,
-        filesize: item.filesize,
-      });
-    }
     const req = item.requestPayload || {};
-    return this.startCloudJob({
+    await this.cancelOrRemove(id);
+    return this.startJob({
       url: item.url,
       title: item.title,
-      platform: item.platform,
-      platformLabel: item.platformLabel,
-      mode: req.mode || "auto",
+      mode: req.mode || item.ext,
       formatId: req.format_id || null,
       formatLabel: item.formatLabel,
-      audioFormat: req.audio_format || "mp3",
+      mp3Bitrate: req.mp3_bitrate || "320",
       subtitleLang: req.subtitle_lang || null,
-      filename: req.filename || null,
       cookies: req.cookies || null,
     });
   }

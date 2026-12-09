@@ -1,4 +1,4 @@
-/* Cloud Backend API client — REST + SSE progress stream with polling fallback */
+/* Cloud Backend API client for KengDown YouTube MP4/MP3 Engine */
 
 export function normalizeApiBase(raw) {
   const cleaned = (raw || "").trim().replace(/\/+$/, "");
@@ -55,7 +55,7 @@ export async function checkHealth(apiBase, apiKey = "") {
   }
 }
 
-export async function inspectUrlApi(apiBase, apiKey, payload) {
+export async function inspectYouTubeApi(apiBase, apiKey, payload) {
   const base = normalizeApiBase(apiBase);
   const resp = await fetch(`${base}/api/inspect`, {
     method: "POST",
@@ -68,25 +68,6 @@ export async function inspectUrlApi(apiBase, apiKey, payload) {
   });
   if (!resp.ok) throw await parseError(resp);
   return resp.json();
-}
-
-export async function createStreamTicketApi(apiBase, apiKey, payload) {
-  const base = normalizeApiBase(apiBase);
-  const resp = await fetch(`${base}/api/stream-ticket`, {
-    method: "POST",
-    headers: buildHeaders(apiKey, { "Content-Type": "application/json" }),
-    body: JSON.stringify({
-      url: payload.url,
-      filename: payload.filename || "download",
-      headers: payload.headers || {},
-    }),
-  });
-  if (!resp.ok) throw await parseError(resp);
-  const data = await resp.json();
-  return {
-    ...data,
-    absoluteUrl: `${base}${data.stream_url}`,
-  };
 }
 
 export async function createJobApi(apiBase, apiKey, payload) {
@@ -120,10 +101,6 @@ export async function cancelJobApi(apiBase, apiKey, jobId) {
   return true;
 }
 
-/**
- * Subscribe to real-time SSE job updates, falling back cleanly to 1.2s polling
- * if EventSource is interrupted by a strict proxy or network hiccup.
- */
 export function subscribeJobProgress(apiBase, apiKey, jobId, onUpdate, onDone) {
   const base = normalizeApiBase(apiBase);
   let closed = false;
@@ -182,7 +159,7 @@ export function subscribeJobProgress(apiBase, apiKey, jobId, onUpdate, onDone) {
           const snap = JSON.parse(event.data);
           handleSnapshot(snap);
         } catch {
-          // ignore malformed heartbeat
+          // ignore heartbeat
         }
       };
       es.onerror = () => {

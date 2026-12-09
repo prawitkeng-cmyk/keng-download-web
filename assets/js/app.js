@@ -1,8 +1,8 @@
-/* KengDown Main Application Controller */
+/* KengDown YouTube MP4 / MP3 Main Application Controller */
 
-import { checkHealth, inspectUrlApi, normalizeApiBase } from "./api.js";
+import { checkHealth, inspectYouTubeApi, normalizeApiBase } from "./api.js";
 import {
-  classifyUrl,
+  classifyYouTubeUrl,
   extractUrls,
   formatBytes,
   formatDuration,
@@ -10,7 +10,6 @@ import {
   formatSpeed,
   formatTimeAgo,
 } from "./detector.js";
-import { inspectDirectClientSide } from "./direct-resolver.js";
 import { TransferQueue, triggerBrowserDownload } from "./queue.js";
 import {
   addHistoryItem,
@@ -24,9 +23,6 @@ import {
   saveTheme,
 } from "./storage.js";
 
-/* ==========================================================================
-   Safe HTML Escape Utility (zero XSS from untrusted remote titles/filenames)
-   ========================================================================== */
 function esc(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -46,6 +42,7 @@ const state = {
   activeTab: "download",
   historyFilter: "all",
   historyQuery: "",
+  resultFormatFilter: "all", // "all" | "mp4" | "mp3"
   backendConnected: false,
   backendHealth: null,
   backendLatency: null,
@@ -79,7 +76,7 @@ const el = {
   statActive: document.getElementById("stat-active"),
   statReady: document.getElementById("stat-ready"),
   statMode: document.getElementById("stat-mode"),
-  directBanner: document.getElementById("direct-mode-banner"),
+  offlineBanner: document.getElementById("backend-offline-banner"),
   btnBannerCloud: document.getElementById("btn-banner-open-cloud"),
 
   composerForm: document.getElementById("composer-form"),
@@ -92,7 +89,7 @@ const el = {
   modeButtons: Array.from(document.querySelectorAll("[data-mode]")),
   btnToggleAdvanced: document.getElementById("btn-toggle-advanced"),
   composerAdvanced: document.getElementById("composer-advanced"),
-  selectAudioFormat: document.getElementById("select-audio-format"),
+  selectMp3Bitrate: document.getElementById("select-mp3-bitrate"),
   chkIncludePlaylist: document.getElementById("chk-include-playlist"),
   chkAutoSave: document.getElementById("chk-auto-save"),
   cookiesInput: document.getElementById("cookies-input"),
@@ -248,25 +245,25 @@ function renderDiagnostics(result, error = null) {
     const d = result.data;
     const baseLabel = result.base || `${window.location.origin} (Same-Origin)`;
     el.cloudDiagnostics.innerHTML = [
-      `<span class="dim"># เชื่อมต่อ Cloud Backend สำเร็จ</span>`,
+      `<span class="dim"># เชื่อมต่อ YouTube Cloud Engine สำเร็จ</span>`,
       `endpoint: <span class="tok">${esc(baseLabel)}</span>`,
       `latency:  <span class="tok">${esc(result.latencyMs)} ms</span>`,
+      `formats:  <span class="tok">${esc((d.supported_formats || ["mp4", "mp3"]).join(", "))}</span>`,
       `yt-dlp:   <span class="tok">${esc(d.yt_dlp_version)}</span>`,
       `ffmpeg:   <span class="tok">${d.ffmpeg_available ? "พร้อมใช้งาน" : "ไม่พบ ffmpeg"}</span>`,
       `auth:     <span class="tok">${d.auth_required ? "ล็อกด้วย API Key" : "เปิดใช้งานทั่วไป"}</span>`,
       `jobs:     <span class="tok">${esc(d.active_jobs)} active / ${esc(d.total_jobs)} cached</span>`,
-      `engines:  <span class="dim">${esc((d.supported_engines || []).join(", "))}</span>`,
     ].join("\n");
     return;
   }
 
   const reason = error ? error.message : "ยังไม่ได้ระบุ Cloud Backend URL";
   el.cloudDiagnostics.innerHTML = [
-    `<span class="dim"># โหมดลิงก์ตรง (Client Direct Mode)</span>`,
-    `status:   <span class="tok">standalone-pwa</span>`,
+    `<span class="dim"># ยังไม่ได้เชื่อมต่อ Cloud Backend</span>`,
+    `status:   <span class="tok">offline</span>`,
     `detail:   <span class="dim">${esc(reason)}</span>`,
-    `direct:   <span class="tok">Google Drive, Docs, Dropbox, Pixeldrain, GitHub, ไฟล์ตรง</span>`,
-    `cloud:    <span class="dim">ต้องเชื่อมต่อ Cloud Backend สำหรับ YouTube, X, Telegram, MediaFire, Gofile</span>`,
+    `formats:  <span class="tok">YouTube MP4 / MP3</span>`,
+    `action:   <span class="dim">Deploy บน Render หรือ Docker แล้วนำ URL มาใส่ทางซ้าย</span>`,
   ].join("\n");
 }
 
@@ -274,13 +271,11 @@ function updateEngineBadge() {
   if (state.backendConnected) {
     el.btnEngineStatus.className = "engine-pill engine-pill--ok";
     el.engineStatusLabel.textContent = `Cloud พร้อม (${state.backendLatency ?? 0}ms)`;
-    el.statMode.textContent = "Cloud";
-    el.directBanner.classList.add("hidden");
+    el.offlineBanner.classList.add("hidden");
   } else {
     el.btnEngineStatus.className = "engine-pill engine-pill--direct";
-    el.engineStatusLabel.textContent = "โหมดลิงก์ตรง";
-    el.statMode.textContent = "Direct";
-    el.directBanner.classList.remove("hidden");
+    el.engineStatusLabel.textContent = "ยังไม่ต่อ Cloud";
+    el.offlineBanner.classList.remove("hidden");
   }
 }
 
@@ -291,31 +286,27 @@ async function probeBackend(customBase = null, customKey = null) {
   const apiKey = customKey !== null ? customKey : state.settings.apiKey;
 
   el.engineStatusLabel.textContent = "กำลังเชื่อมต่อ...";
+  const candidate = configuredBase || "";
 
-  // If user configured an explicit Cloud URL, test that; otherwise probe same-origin /api/health
-  const candidates = configuredBase ? [configuredBase] : [""];
-
-  for (const candidate of candidates) {
-    try {
-      const res = await checkHealth(candidate, apiKey);
-      if (res.data && res.data.status === "ok" && res.data.yt_dlp_version) {
-        state.backendConnected = true;
-        state.backendHealth = res.data;
-        state.backendLatency = res.latencyMs;
-        state.activeApiBase = candidate;
-        updateEngineBadge();
-        renderDiagnostics(res);
-        return { ok: true, res };
-      }
-    } catch (err) {
-      state.backendConnected = false;
-      state.backendHealth = null;
-      state.backendLatency = null;
-      state.activeApiBase = "";
+  try {
+    const res = await checkHealth(candidate, apiKey);
+    if (res.data && res.data.status === "ok" && res.data.yt_dlp_version) {
+      state.backendConnected = true;
+      state.backendHealth = res.data;
+      state.backendLatency = res.latencyMs;
+      state.activeApiBase = candidate;
       updateEngineBadge();
-      renderDiagnostics(null, configuredBase ? err : null);
-      return { ok: false, err };
+      renderDiagnostics(res);
+      return { ok: true, res };
     }
+  } catch (err) {
+    state.backendConnected = false;
+    state.backendHealth = null;
+    state.backendLatency = null;
+    state.activeApiBase = "";
+    updateEngineBadge();
+    renderDiagnostics(null, configuredBase ? err : null);
+    return { ok: false, err };
   }
   return { ok: false };
 }
@@ -339,9 +330,9 @@ el.cloudForm.addEventListener("submit", async (e) => {
   el.btnSaveCloud.disabled = false;
 
   if (result.ok) {
-    showSnackbar("เชื่อมต่อ Cloud Backend สำเร็จ พร้อมดาวน์โหลดทุกลิงก์แล้ว");
+    showSnackbar("เชื่อมต่อ Cloud Backend สำเร็จ พร้อมดาวน์โหลด YouTube MP4 / MP3 แล้ว");
   } else {
-    showSnackbar("ไม่สามารถเชื่อมต่อ Cloud Backend ได้ ตรวจสอบ URL หรือสถานะเซิร์ฟเวอร์");
+    showSnackbar("ไม่สามารถเชื่อมต่อ Cloud Backend ได้ กรุณาตรวจสอบ URL หรือรอเซิร์ฟเวอร์ตื่น");
   }
 });
 
@@ -356,52 +347,49 @@ el.btnResetCloud.addEventListener("click", async () => {
 el.btnRetestHealth.addEventListener("click", () => probeBackend());
 
 /* ==========================================================================
-   URL Composer Detection & Controls
+   YouTube URL Composer Detection & Controls
    ========================================================================== */
 function updateDetectedPreview() {
   const urls = extractUrls(el.urlInput.value);
   if (urls.length === 0) {
     el.detectedChips.innerHTML =
-      '<span class="field__helper" id="url-helper">ระบบจะจำแนกแหล่งที่มาและเอนจินที่เหมาะสมให้อัตโนมัติเมื่อวางลิงก์</span>';
-    el.btnInspectLabel.textContent = "วิเคราะห์ลิงก์";
+      '<span class="field__helper" id="url-helper">รองรับเฉพาะลิงก์ YouTube (วิดีโอ, Shorts, YouTube Music และเพลย์ลิสต์)</span>';
+    el.btnInspectLabel.textContent = "วิเคราะห์วิดีโอ";
     return;
   }
 
   if (urls.length === 1) {
-    const info = classifyUrl(urls[0]);
-    const engineHint =
-      info.directCapable && !state.backendConnected
-        ? "พร้อมโหลดตรง"
-        : state.backendConnected
-          ? "Cloud Engine"
-          : "ต้องเชื่อมต่อ Cloud";
-    el.detectedChips.innerHTML = [
-      `<span class="source-tag source-tag--accent">${esc(info.label)}</span>`,
-      `<span class="source-tag">${esc(engineHint)}</span>`,
-    ].join("");
-    el.btnInspectLabel.textContent = "วิเคราะห์ลิงก์";
+    const info = classifyYouTubeUrl(urls[0]);
+    if (!info.valid) {
+      el.detectedChips.innerHTML = `<span class="field__helper field__helper--error">${esc(info.reason)}</span>`;
+      el.btnInspectLabel.textContent = "วิเคราะห์วิดีโอ";
+      return;
+    }
+    const tags = [`<span class="source-tag source-tag--accent">${esc(info.label)}</span>`];
+    if (info.videoId) {
+      tags.push(`<span class="source-tag mono">${esc(info.videoId)}</span>`);
+    }
+    tags.push(`<span class="source-tag">${state.settings.mode === "mp3" ? "MP3" : "MP4"}</span>`);
+    el.detectedChips.innerHTML = tags.join("");
+    el.btnInspectLabel.textContent = "วิเคราะห์วิดีโอ";
     return;
   }
 
   // Batch multi-URL detection
-  const counts = new Map();
-  for (const u of urls) {
-    const info = classifyUrl(u);
-    counts.set(info.label, (counts.get(info.label) || 0) + 1);
-  }
+  const validCount = urls.filter((u) => classifyYouTubeUrl(u).valid).length;
+  const invalidCount = urls.length - validCount;
   const tags = [
-    `<span class="source-tag source-tag--accent">โหมดคิวรวม ${urls.length} ลิงก์</span>`,
+    `<span class="source-tag source-tag--accent">คิว YouTube ${validCount} ลิงก์ (${state.settings.mode.toUpperCase()})</span>`,
   ];
-  for (const [label, n] of Array.from(counts.entries()).slice(0, 4)) {
-    tags.push(`<span class="source-tag">${esc(label)} (${n})</span>`);
+  if (invalidCount > 0) {
+    tags.push(`<span class="field__helper field__helper--error">ข้ามลิงก์ที่ไม่ใช่ YouTube ${invalidCount} รายการ</span>`);
   }
   el.detectedChips.innerHTML = tags.join("");
-  el.btnInspectLabel.textContent = `ส่งเข้าคิวทั้งหมด (${urls.length})`;
+  el.btnInspectLabel.textContent = `ส่งเข้าคิว (${validCount})`;
 }
 
 el.urlInput.addEventListener("input", updateDetectedPreview);
 
-// Submit on Ctrl/Cmd+Enter inside textarea
 el.urlInput.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
     e.preventDefault();
@@ -435,11 +423,13 @@ el.btnClearInput.addEventListener("click", () => {
 
 for (const btn of el.modeButtons) {
   btn.addEventListener("click", () => {
-    const mode = btn.dataset.mode;
+    const mode = btn.dataset.mode === "mp3" ? "mp3" : "mp4";
     state.settings = saveSettings({ mode });
     for (const b of el.modeButtons) {
       b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
     }
+    el.statMode.textContent = mode.toUpperCase();
+    updateDetectedPreview();
   });
 }
 
@@ -449,8 +439,8 @@ el.btnToggleAdvanced.addEventListener("click", () => {
   el.composerAdvanced.classList.toggle("hidden", expanded);
 });
 
-el.selectAudioFormat.addEventListener("change", () => {
-  state.settings = saveSettings({ audioFormat: el.selectAudioFormat.value });
+el.selectMp3Bitrate.addEventListener("change", () => {
+  state.settings = saveSettings({ mp3Bitrate: el.selectMp3Bitrate.value });
 });
 el.chkIncludePlaylist.addEventListener("change", () => {
   state.settings = saveSettings({ includePlaylist: el.chkIncludePlaylist.checked });
@@ -483,7 +473,7 @@ el.btnClearCookies.addEventListener("click", () => {
 });
 
 /* ==========================================================================
-   Inspector Execution (Single Inspect & Multi-URL Batch Queue)
+   YouTube Inspector & Batch Queue
    ========================================================================== */
 function showInspectorState(which) {
   el.inspectorEmpty.classList.toggle("hidden", which !== "empty");
@@ -493,27 +483,39 @@ function showInspectorState(which) {
 }
 
 async function inspectSingleUrl(url) {
+  const check = classifyYouTubeUrl(url);
+  if (!check.valid) {
+    el.inspectorErrorMsg.textContent = check.reason;
+    el.btnErrorCloud.classList.add("hidden");
+    showInspectorState("error");
+    return;
+  }
+
   state.lastInspectUrl = url;
+  if (!state.backendConnected) {
+    el.inspectorErrorMsg.textContent =
+      "ยังไม่ได้เชื่อมต่อ Cloud Backend กรุณาตั้งค่า URL เซิร์ฟเวอร์ในแท็บ Cloud ก่อนวิเคราะห์วิดีโอ YouTube";
+    el.btnErrorCloud.classList.remove("hidden");
+    showInspectorState("error");
+    return;
+  }
+
   showInspectorState("loading");
   el.btnInspect.disabled = true;
 
   try {
-    let data;
-    if (state.backendConnected) {
-      data = await inspectUrlApi(state.activeApiBase, state.settings.apiKey, {
-        url,
-        cookies: state.cookies || null,
-        includePlaylist: state.settings.includePlaylist,
-      });
-    } else {
-      data = inspectDirectClientSide(url);
-    }
+    const data = await inspectYouTubeApi(state.activeApiBase, state.settings.apiKey, {
+      url,
+      cookies: state.cookies || null,
+      includePlaylist: state.settings.includePlaylist || check.kind === "playlist",
+    });
     state.lastInspect = data;
+    state.resultFormatFilter = "all";
     renderInspectResult(data);
     showInspectorState("result");
   } catch (err) {
-    el.inspectorErrorMsg.textContent = err.message || "ไม่สามารถวิเคราะห์ลิงก์นี้ได้";
-    el.btnErrorCloud.classList.toggle("hidden", err.code !== "NEEDS_BACKEND");
+    el.inspectorErrorMsg.textContent = err.message || "ไม่สามารถวิเคราะห์วิดีโอ YouTube นี้ได้";
+    el.btnErrorCloud.classList.add("hidden");
     showInspectorState("error");
   } finally {
     el.btnInspect.disabled = false;
@@ -521,56 +523,33 @@ async function inspectSingleUrl(url) {
 }
 
 async function enqueueBatchUrls(urls) {
-  const mode = state.settings.mode;
-  let queued = 0;
-
-  for (const url of urls) {
-    const info = classifyUrl(url);
-    if (!state.backendConnected) {
-      try {
-        const resolved = inspectDirectClientSide(url);
-        await queue.startDirectTransfer({
-          url,
-          directUrl: resolved.direct_url,
-          filename: resolved.filename,
-          platform: resolved.platform,
-          platformLabel: resolved.platform_label,
-          formatLabel: "Direct Link",
-        });
-        queued += 1;
-      } catch (err) {
-        await queue.startCloudJob({
-          url,
-          title: url,
-          platform: info.platform,
-          platformLabel: info.label,
-          mode,
-          formatLabel: err.message,
-        });
-      }
-      continue;
-    }
-
-    await queue.startCloudJob({
-      url,
-      title: `${info.label} — ${url.slice(0, 48)}`,
-      platform: info.platform,
-      platformLabel: info.label,
-      mode,
-      formatId: mode === "audio" ? `audio:${state.settings.audioFormat}` : null,
-      formatLabel:
-        mode === "audio"
-          ? `Audio ${state.settings.audioFormat.toUpperCase()}`
-          : mode === "direct"
-            ? "Direct"
-            : "Best MP4",
-      audioFormat: state.settings.audioFormat,
-      cookies: state.cookies || null,
-    });
-    queued += 1;
+  const validUrls = urls.filter((u) => classifyYouTubeUrl(u).valid);
+  if (validUrls.length === 0) {
+    el.inspectorErrorMsg.textContent = "ไม่พบลิงก์ YouTube ที่ถูกต้องในรายการที่วาง";
+    el.btnErrorCloud.classList.add("hidden");
+    showInspectorState("error");
+    return;
   }
 
-  showSnackbar(`เพิ่ม ${queued} ลิงก์เข้าคิวดาวน์โหลดแล้ว`);
+  const mode = state.settings.mode === "mp3" ? "mp3" : "mp4";
+  const bitrate = state.settings.mp3Bitrate || "320";
+  const formatId = mode === "mp3" ? `audio:mp3:${bitrate}` : "best_mp4";
+  const formatLabel = mode === "mp3" ? `MP3 (${bitrate} kbps)` : "MP4 คุณภาพสูงสุด";
+
+  for (const url of validUrls) {
+    const info = classifyYouTubeUrl(url);
+    await queue.startJob({
+      url,
+      title: info.videoId ? `YouTube (${info.videoId})` : url,
+      mode,
+      formatId,
+      formatLabel,
+      mp3Bitrate: bitrate,
+      cookies: state.cookies || null,
+    });
+  }
+
+  showSnackbar(`ส่ง ${validUrls.length} ลิงก์ YouTube (${mode.toUpperCase()}) เข้าคิวแล้ว`);
 }
 
 el.composerForm.addEventListener("submit", async (e) => {
@@ -579,7 +558,7 @@ el.composerForm.addEventListener("submit", async (e) => {
   if (urls.length === 0) {
     el.urlInput.setAttribute("aria-invalid", "true");
     el.inspectorErrorMsg.textContent =
-      "ไม่พบลิงก์ URL ที่ถูกต้อง กรุณาวางลิงก์ที่ขึ้นต้นด้วย https:// หรือ http://";
+      "ไม่พบลิงก์ YouTube กรุณาวางลิงก์ที่ขึ้นต้นด้วย https://www.youtube.com/ หรือ https://youtu.be/";
     el.btnErrorCloud.classList.add("hidden");
     showInspectorState("error");
     el.urlInput.focus();
@@ -599,7 +578,7 @@ el.btnErrorRetry.addEventListener("click", () => {
 });
 
 /* ==========================================================================
-   Render Inspected Media / File Result & Interactive Format Ledger
+   Render Inspected YouTube Result (MP4 + MP3 Quick Actions & Filtered Table)
    ========================================================================== */
 function renderInspectResult(data) {
   const hasThumb = Boolean(data.thumbnail);
@@ -612,32 +591,29 @@ function renderInspectResult(data) {
     .join("");
 
   const metaPairs = [
-    `<div class="meta-dl__pair"><dt>แพลตฟอร์ม</dt><dd>${esc(data.platform_label)}</dd></div>`,
-    `<div class="meta-dl__pair"><dt>เอนจิน</dt><dd class="mono">${esc(data.engine)}</dd></div>`,
+    `<div class="meta-dl__pair"><dt>แหล่งที่มา</dt><dd>${esc(data.platform_label)}</dd></div>`,
   ];
   if (data.uploader) {
-    metaPairs.push(`<div class="meta-dl__pair"><dt>เจ้าของช่อง</dt><dd>${esc(data.uploader)}</dd></div>`);
+    metaPairs.push(`<div class="meta-dl__pair"><dt>ช่อง</dt><dd>${esc(data.uploader)}</dd></div>`);
   }
   if (data.duration) {
     metaPairs.push(
       `<div class="meta-dl__pair"><dt>ความยาว</dt><dd class="mono">${esc(formatDuration(data.duration))}</dd></div>`
     );
   }
-  if (data.filesize) {
-    metaPairs.push(
-      `<div class="meta-dl__pair"><dt>ขนาดไฟล์</dt><dd class="mono">${esc(formatBytes(data.filesize))}</dd></div>`
-    );
-  }
-  if (data.mime_type) {
-    metaPairs.push(
-      `<div class="meta-dl__pair"><dt>ชนิดไฟล์</dt><dd class="mono">${esc(data.mime_type)}</dd></div>`
-    );
-  }
 
-  const formatsRows = (data.formats || [])
-    .map((fmt, idx) => {
-      const codecStr = [fmt.vcodec, fmt.acodec].filter(Boolean).join(" / ") || fmt.kind;
-      const isDirect = Boolean(fmt.direct_url && (data.can_direct_stream || data.client_direct_only));
+  const allFormats = data.formats || [];
+  const filteredFormats = allFormats
+    .map((fmt, origIndex) => ({ fmt, origIndex }))
+    .filter(({ fmt }) => {
+      if (state.resultFormatFilter === "mp4") return fmt.ext === "mp4";
+      if (state.resultFormatFilter === "mp3") return fmt.ext === "mp3";
+      return true;
+    });
+
+  const formatsRows = filteredFormats
+    .map(({ fmt, origIndex }) => {
+      const codecStr = [fmt.vcodec, fmt.acodec].filter(Boolean).join(" / ") || fmt.ext.toUpperCase();
       return `
         <tr class="${fmt.recommended ? "is-recommended" : ""}">
           <td data-primary="true">
@@ -646,24 +622,17 @@ function renderInspectResult(data) {
               <span class="cell-title__sub mono">${esc(fmt.ext.toUpperCase())}</span>
             </div>
           </td>
-          <td data-label="ความละเอียด"><span class="mono">${esc(fmt.resolution || "ต้นฉบับ")}</span></td>
-          <td data-label="โคเดก / ประเภท"><span class="mono">${esc(codecStr)}</span></td>
+          <td data-label="ความละเอียด / บิตเรต"><span class="mono">${esc(fmt.resolution || "-")}</span></td>
+          <td data-label="โคเดก"><span class="mono">${esc(codecStr)}</span></td>
           <td data-label="ขนาดโดยประมาณ"><span class="mono">${esc(formatBytes(fmt.filesize))}</span></td>
           <td class="col-actions">
-            <div class="cell-actions">
-              <button
-                type="button"
-                class="key key--compact ${fmt.recommended ? "key--primary" : ""}"
-                data-dl-format="${idx}"
-              >
-                ${isDirect ? "สตรีมดาวน์โหลด" : "ดาวน์โหลด"}
-              </button>
-              ${
-                fmt.direct_url
-                  ? `<button type="button" class="key key--compact" data-copy-direct="${idx}">คัดลอกลิงก์</button>`
-                  : ""
-              }
-            </div>
+            <button
+              type="button"
+              class="key key--compact ${fmt.recommended ? "key--primary" : ""}"
+              data-dl-format="${origIndex}"
+            >
+              ดาวน์โหลด ${esc(fmt.ext.toUpperCase())}
+            </button>
           </td>
         </tr>
       `;
@@ -675,11 +644,14 @@ function renderInspectResult(data) {
       ? `
       <div class="section-block">
         <div class="section-bar">
-          <h3>รายการทั้งหมด (${data.entries.length} ไฟล์)</h3>
+          <h3>วิดีโอในเพลย์ลิสต์ (${data.entries.length} รายการ)</h3>
           <div class="section-bar__actions">
             <button type="button" id="btn-select-all-entries" class="key key--compact">เลือกทั้งหมด</button>
-            <button type="button" id="btn-queue-selected-entries" class="key key--compact key--primary">
-              ส่งที่เลือกลงคิว
+            <button type="button" id="btn-queue-selected-mp4" class="key key--compact key--primary">
+              โหลดที่เลือก (MP4)
+            </button>
+            <button type="button" id="btn-queue-selected-mp3" class="key key--compact">
+              โหลดที่เลือก (MP3)
             </button>
           </div>
         </div>
@@ -688,9 +660,9 @@ function renderInspectResult(data) {
             <thead>
               <tr>
                 <th scope="col">เลือก</th>
-                <th scope="col">ชื่อรายการ</th>
-                <th scope="col">ชนิด / ขนาด</th>
-                <th scope="col" class="col-actions">คำสั่ง</th>
+                <th scope="col">ชื่อวิดีโอ</th>
+                <th scope="col">ความยาว</th>
+                <th scope="col" class="col-actions">ดาวน์โหลด</th>
               </tr>
             </thead>
             <tbody>
@@ -707,11 +679,12 @@ function renderInspectResult(data) {
                       <span class="cell-title__sub mono">${esc(entry.url)}</span>
                     </div>
                   </td>
-                  <td data-label="ชนิด / ขนาด">
-                    <span class="mono">${esc((entry.ext || entry.kind).toUpperCase())} ${entry.filesize ? formatBytes(entry.filesize) : entry.duration ? formatDuration(entry.duration) : ""}</span>
-                  </td>
+                  <td data-label="ความยาว"><span class="mono">${esc(formatDuration(entry.duration))}</span></td>
                   <td class="col-actions">
-                    <button type="button" class="key key--compact" data-dl-entry="${i}">ดาวน์โหลด</button>
+                    <div class="cell-actions">
+                      <button type="button" class="key key--compact" data-dl-entry-mp4="${i}">MP4</button>
+                      <button type="button" class="key key--compact" data-dl-entry-mp3="${i}">MP3</button>
+                    </div>
                   </td>
                 </tr>
               `
@@ -739,7 +712,7 @@ function renderInspectResult(data) {
           ${
             data.subtitles && data.subtitles.length > 0
               ? `
-              <label for="result-sub-lang" class="sr-only">เลือกซับไตเติลที่ต้องการฝัง</label>
+              <label for="result-sub-lang" class="sr-only">เลือกซับไตเติลที่ต้องการฝังใน MP4</label>
               <select id="result-sub-lang" class="select select--inline">
                 <option value="">ไม่ฝังซับไตเติล</option>
                 ${subOptions}
@@ -747,25 +720,32 @@ function renderInspectResult(data) {
             `
               : ""
           }
-          <button type="button" id="btn-quick-best" class="key key--compact key--primary">
-            ดาวน์โหลดตัวเลือกแนะนำทันที
+          <button type="button" id="btn-quick-mp4" class="key key--compact key--primary">
+            ดาวน์โหลด MP4 สูงสุด
           </button>
-          <button type="button" id="btn-copy-source-url" class="key key--compact">
-            คัดลอกลิงก์ต้นทาง
+          <button type="button" id="btn-quick-mp3" class="key key--compact">
+            แยกเสียง MP3 (${esc(state.settings.mp3Bitrate || "320")}k)
           </button>
         </div>
       </div>
     </div>
 
     ${
-      formatsRows
+      allFormats.length > 0
         ? `
+      <div class="section-bar">
+        <div class="key-tray" role="group" aria-label="กรองตารางรูปแบบไฟล์">
+          <button type="button" class="tray-btn" data-rf="all" aria-pressed="${state.resultFormatFilter === "all"}">ทั้งหมด (${allFormats.length})</button>
+          <button type="button" class="tray-btn" data-rf="mp4" aria-pressed="${state.resultFormatFilter === "mp4"}">วิดีโอ MP4</button>
+          <button type="button" class="tray-btn" data-rf="mp3" aria-pressed="${state.resultFormatFilter === "mp3"}">เสียง MP3</button>
+        </div>
+      </div>
       <div class="table-wrap">
         <table class="ledger-table ledger-table--stack">
           <thead>
             <tr>
-              <th scope="col">ตัวเลือกคุณภาพ / รูปแบบ</th>
-              <th scope="col">ความละเอียด</th>
+              <th scope="col">ตัวเลือกคุณภาพ</th>
+              <th scope="col">ความละเอียด / บิตเรต</th>
               <th scope="col">โคเดก</th>
               <th scope="col">ขนาด</th>
               <th scope="col" class="col-actions">ดาวน์โหลด</th>
@@ -785,110 +765,89 @@ function renderInspectResult(data) {
 }
 
 function wireInspectResultActions(data) {
+  const getSubtitle = () => {
+    const sel = document.getElementById("result-sub-lang");
+    return sel ? sel.value || null : null;
+  };
+
   const triggerFormatDownload = async (fmtIndex) => {
     const fmt = (data.formats || [])[fmtIndex];
     if (!fmt) return;
 
-    const subSelect = document.getElementById("result-sub-lang");
-    const subtitleLang = subSelect ? subSelect.value || null : null;
+    const isMp3 = fmt.ext === "mp3";
+    const bitrate = fmt.id.startsWith("audio:mp3:")
+      ? fmt.id.split(":").pop()
+      : state.settings.mp3Bitrate || "320";
 
-    // Direct stream path (Direct URL, File Host, Telegram CDN, Client Mode)
-    if (fmt.direct_url && (data.can_direct_stream || data.client_direct_only)) {
-      const targetFilename =
-        data.filename && data.formats.length === 1
-          ? data.filename
-          : `${(data.title || "download").slice(0, 90)}.${fmt.ext || "bin"}`;
-
-      await queue.startDirectTransfer({
-        url: data.url,
-        directUrl: fmt.direct_url,
-        filename: targetFilename,
-        headers: fmt.headers || data.direct_headers || {},
-        platform: data.platform,
-        platformLabel: data.platform_label,
-        formatLabel: fmt.label,
-        filesize: fmt.filesize || data.filesize,
-      });
-      showSnackbar(`เริ่มสตรีมดาวน์โหลด: ${fmt.label}`);
-      return;
-    }
-
-    // Cloud yt-dlp + ffmpeg job
-    const mode = fmt.kind === "audio" ? "audio" : "video";
-    const audioExt = fmt.id.startsWith("audio:") ? fmt.id.split(":")[1] : state.settings.audioFormat;
-    await queue.startCloudJob({
+    await queue.startJob({
       url: data.url,
       title: data.title,
-      platform: data.platform,
-      platformLabel: data.platform_label,
-      mode,
+      mode: isMp3 ? "mp3" : "mp4",
       formatId: fmt.id,
       formatLabel: fmt.label,
-      audioFormat: audioExt,
-      subtitleLang,
+      mp3Bitrate: bitrate,
+      subtitleLang: isMp3 ? null : getSubtitle(),
       cookies: state.cookies || null,
     });
-    showSnackbar(`ส่ง "${data.title.slice(0, 42)}" เข้าคิวประมวลผลแล้ว`);
+    showSnackbar(`ส่ง "${data.title.slice(0, 42)}" (${fmt.ext.toUpperCase()}) เข้าคิวแล้ว`);
   };
 
-  const quickBest = document.getElementById("btn-quick-best");
-  if (quickBest) {
-    quickBest.addEventListener("click", () => {
-      const recIdx = Math.max(
-        0,
-        (data.formats || []).findIndex((f) => f.recommended)
-      );
-      triggerFormatDownload(recIdx);
+  const quickMp4 = document.getElementById("btn-quick-mp4");
+  if (quickMp4) {
+    quickMp4.addEventListener("click", () => {
+      const idx = Math.max(0, (data.formats || []).findIndex((f) => f.ext === "mp4"));
+      triggerFormatDownload(idx);
     });
   }
 
-  const copySrc = document.getElementById("btn-copy-source-url");
-  if (copySrc) {
-    copySrc.addEventListener("click", () => copyText(data.url, "คัดลอกลิงก์ต้นทางแล้ว"));
+  const quickMp3 = document.getElementById("btn-quick-mp3");
+  if (quickMp3) {
+    quickMp3.addEventListener("click", async () => {
+      const bitrate = state.settings.mp3Bitrate || "320";
+      await queue.startJob({
+        url: data.url,
+        title: data.title,
+        mode: "mp3",
+        formatId: `audio:mp3:${bitrate}`,
+        formatLabel: `เสียง MP3 (${bitrate} kbps)`,
+        mp3Bitrate: bitrate,
+        cookies: state.cookies || null,
+      });
+      showSnackbar(`ส่ง "${data.title.slice(0, 42)}" (MP3 ${bitrate}k) เข้าคิวแล้ว`);
+    });
+  }
+
+  for (const fbtn of el.inspectorResult.querySelectorAll("[data-rf]")) {
+    fbtn.addEventListener("click", () => {
+      state.resultFormatFilter = fbtn.dataset.rf;
+      renderInspectResult(data);
+    });
   }
 
   for (const btn of el.inspectorResult.querySelectorAll("[data-dl-format]")) {
     btn.addEventListener("click", () => triggerFormatDownload(Number(btn.dataset.dlFormat)));
   }
 
-  for (const btn of el.inspectorResult.querySelectorAll("[data-copy-direct]")) {
-    btn.addEventListener("click", () => {
-      const fmt = data.formats[Number(btn.dataset.copyDirect)];
-      if (fmt && fmt.direct_url) copyText(fmt.direct_url, "คัดลอกลิงก์ดาวน์โหลดตรงแล้ว");
-    });
-  }
-
-  const triggerEntryDownload = async (entryIndex) => {
+  const triggerEntry = async (entryIndex, mode) => {
     const entry = (data.entries || [])[entryIndex];
     if (!entry) return;
-    if (entry.direct_url) {
-      await queue.startDirectTransfer({
-        url: entry.url,
-        directUrl: entry.direct_url,
-        filename: entry.title,
-        headers: entry.headers || data.direct_headers || {},
-        platform: data.platform,
-        platformLabel: data.platform_label,
-        formatLabel: (entry.ext || entry.kind).toUpperCase(),
-        filesize: entry.filesize,
-      });
-    } else {
-      await queue.startCloudJob({
-        url: entry.url,
-        title: entry.title,
-        platform: data.platform,
-        platformLabel: data.platform_label,
-        mode: state.settings.mode,
-        formatId: state.settings.mode === "audio" ? `audio:${state.settings.audioFormat}` : "best_mp4",
-        formatLabel: state.settings.mode === "audio" ? `Audio ${state.settings.audioFormat.toUpperCase()}` : "Best MP4",
-        audioFormat: state.settings.audioFormat,
-        cookies: state.cookies || null,
-      });
-    }
+    const bitrate = state.settings.mp3Bitrate || "320";
+    await queue.startJob({
+      url: entry.url,
+      title: entry.title,
+      mode,
+      formatId: mode === "mp3" ? `audio:mp3:${bitrate}` : "best_mp4",
+      formatLabel: mode === "mp3" ? `MP3 (${bitrate} kbps)` : "MP4 คุณภาพสูงสุด",
+      mp3Bitrate: bitrate,
+      cookies: state.cookies || null,
+    });
   };
 
-  for (const btn of el.inspectorResult.querySelectorAll("[data-dl-entry]")) {
-    btn.addEventListener("click", () => triggerEntryDownload(Number(btn.dataset.dlEntry)));
+  for (const btn of el.inspectorResult.querySelectorAll("[data-dl-entry-mp4]")) {
+    btn.addEventListener("click", () => triggerEntry(Number(btn.dataset.dlEntryMp4), "mp4"));
+  }
+  for (const btn of el.inspectorResult.querySelectorAll("[data-dl-entry-mp3]")) {
+    btn.addEventListener("click", () => triggerEntry(Number(btn.dataset.dlEntryMp3), "mp3"));
   }
 
   const btnSelectAll = document.getElementById("btn-select-all-entries");
@@ -903,20 +862,22 @@ function wireInspectResultActions(data) {
     });
   }
 
-  const btnQueueSelected = document.getElementById("btn-queue-selected-entries");
-  if (btnQueueSelected) {
-    btnQueueSelected.addEventListener("click", async () => {
-      const checked = Array.from(el.inspectorResult.querySelectorAll(".entry-chk:checked"));
-      if (checked.length === 0) {
-        showSnackbar("กรุณาเลือกอย่างน้อย 1 รายการ");
-        return;
-      }
-      for (const box of checked) {
-        await triggerEntryDownload(Number(box.dataset.entryIdx));
-      }
-      showSnackbar(`ส่ง ${checked.length} รายการเข้าคิวดาวน์โหลดแล้ว`);
-    });
-  }
+  const queueSelected = async (mode) => {
+    const checked = Array.from(el.inspectorResult.querySelectorAll(".entry-chk:checked"));
+    if (checked.length === 0) {
+      showSnackbar("กรุณาเลือกอย่างน้อย 1 วิดีโอ");
+      return;
+    }
+    for (const box of checked) {
+      await triggerEntry(Number(box.dataset.entryIdx), mode);
+    }
+    showSnackbar(`ส่ง ${checked.length} วิดีโอ (${mode.toUpperCase()}) เข้าคิวแล้ว`);
+  };
+
+  const btnSelMp4 = document.getElementById("btn-queue-selected-mp4");
+  if (btnSelMp4) btnSelMp4.addEventListener("click", () => queueSelected("mp4"));
+  const btnSelMp3 = document.getElementById("btn-queue-selected-mp3");
+  if (btnSelMp3) btnSelMp3.addEventListener("click", () => queueSelected("mp3"));
 }
 
 /* ==========================================================================
@@ -926,8 +887,7 @@ const STATUS_META = {
   queued: { text: "รอคิว", cls: "status-text--warn" },
   inspecting: { text: "กำลังตรวจสอบ", cls: "status-text--active" },
   downloading: { text: "กำลังโหลด", cls: "status-text--active" },
-  streaming: { text: "กำลังสร้างสตรีม", cls: "status-text--active" },
-  merging: { text: "กำลังรวมไฟล์ (ffmpeg)", cls: "status-text--active" },
+  merging: { text: "กำลังรวม/แปลงไฟล์ (ffmpeg)", cls: "status-text--active" },
   ready: { text: "พร้อมบันทึก", cls: "status-text--ok" },
   error: { text: "ล้มเหลว", cls: "status-text--err" },
   canceled: { text: "ยกเลิกแล้ว", cls: "status-text--warn" },
@@ -935,7 +895,7 @@ const STATUS_META = {
 
 function renderQueue(items) {
   const active = items.filter((i) =>
-    ["queued", "inspecting", "downloading", "merging", "streaming"].includes(i.status)
+    ["queued", "inspecting", "downloading", "merging"].includes(i.status)
   ).length;
   const ready = items.filter((i) => i.status === "ready").length;
   const hasFinished = items.some((i) => ["ready", "error", "canceled"].includes(i.status));
@@ -972,7 +932,7 @@ function renderQueue(items) {
           ? `${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}`
           : item.downloadedBytes > 0
             ? formatBytes(item.downloadedBytes)
-            : "—";
+            : "-";
 
       const etaText = item.eta !== null && item.status === "downloading" ? ` (${formatEta(item.eta)})` : "";
 
@@ -981,7 +941,7 @@ function renderQueue(items) {
           <td data-primary="true">
             <div class="cell-title">
               <span class="cell-title__main">${esc(item.title)}</span>
-              <span class="cell-title__sub">${esc(item.platformLabel)} — ${esc(item.formatLabel)}</span>
+              <span class="cell-title__sub">${esc(item.ext.toUpperCase())} (${esc(item.formatLabel)})</span>
               ${item.error ? `<span class="field__helper field__helper--error">${esc(item.error)}</span>` : ""}
             </div>
           </td>
@@ -1049,7 +1009,7 @@ el.btnClearFinished.addEventListener("click", () => {
 });
 
 /* ==========================================================================
-   Render Download History with Filters & Undo Clear
+   Render Download History (MP4 / MP3) with Undo Clear
    ========================================================================== */
 function renderHistory() {
   const all = state.history;
@@ -1060,22 +1020,13 @@ function renderHistory() {
   const filter = state.historyFilter;
 
   const filtered = all.filter((item) => {
-    if (filter === "youtube" && item.platform !== "youtube") return false;
-    if (filter === "x" && item.platform !== "x") return false;
-    if (filter === "telegram" && item.platform !== "telegram") return false;
-    if (
-      filter === "file" &&
-      !["mediafire", "gofile", "pixeldrain", "gdrive", "dropbox", "github", "direct"].includes(
-        item.platform
-      )
-    ) {
-      return false;
-    }
+    if (filter === "mp4" && item.ext !== "mp4") return false;
+    if (filter === "mp3" && item.ext !== "mp3") return false;
     if (!q) return true;
     return (
       (item.title || "").toLowerCase().includes(q) ||
       (item.url || "").toLowerCase().includes(q) ||
-      (item.platformLabel || "").toLowerCase().includes(q)
+      (item.formatLabel || "").toLowerCase().includes(q)
     );
   });
 
@@ -1097,9 +1048,9 @@ function renderHistory() {
             <span class="cell-title__sub mono">${esc(item.url)}</span>
           </div>
         </td>
-        <td data-label="แหล่งที่มา"><span class="source-tag">${esc(item.platformLabel)}</span></td>
-        <td data-label="รูปแบบ / ขนาด">
-          <span class="mono">${esc(item.formatLabel || "—")}${item.filesize ? ` (${formatBytes(item.filesize)})` : ""}</span>
+        <td data-label="ชนิดไฟล์"><span class="source-tag mono">${esc((item.ext || "mp4").toUpperCase())}</span></td>
+        <td data-label="คุณภาพ / ขนาด">
+          <span class="mono">${esc(item.formatLabel || "-")}${item.filesize ? ` (${formatBytes(item.filesize)})` : ""}</span>
         </td>
         <td data-label="เวลา"><span class="tabular">${esc(formatTimeAgo(item.createdAt))}</span></td>
         <td class="col-actions">
@@ -1145,7 +1096,7 @@ el.historyTbody.addEventListener("click", (e) => {
   const copyBtn = e.target.closest("[data-h-copy]");
   if (copyBtn) {
     const item = state.history.find((h) => h.id === copyBtn.dataset.hCopy);
-    if (item) copyText(item.url, "คัดลอกลิงก์แล้ว");
+    if (item) copyText(item.url, "คัดลอกลิงก์ YouTube แล้ว");
     return;
   }
   const delBtn = e.target.closest("[data-h-del]");
@@ -1239,24 +1190,24 @@ if ("serviceWorker" in navigator) {
 }
 
 /* ==========================================================================
-   Bootstrapping (Hydrate settings, URL params, Web Share Target, Health probe)
+   Bootstrapping
    ========================================================================== */
 async function init() {
   syncThemeIcons();
 
-  // Hydrate controls from persisted settings
+  const savedMode = state.settings.mode === "mp3" ? "mp3" : "mp4";
   el.apiBaseInput.value = state.settings.apiBase || "";
   el.apiKeyInput.value = state.settings.apiKey || "";
-  el.selectAudioFormat.value = state.settings.audioFormat || "mp3";
+  el.selectMp3Bitrate.value = state.settings.mp3Bitrate || "320";
   el.chkIncludePlaylist.checked = Boolean(state.settings.includePlaylist);
   el.chkAutoSave.checked = state.settings.autoSave !== false;
   el.cookiesInput.value = state.cookies || "";
+  el.statMode.textContent = savedMode.toUpperCase();
 
   for (const b of el.modeButtons) {
-    b.setAttribute("aria-pressed", String(b.dataset.mode === (state.settings.mode || "auto")));
+    b.setAttribute("aria-pressed", String(b.dataset.mode === savedMode));
   }
 
-  // Handle query parameters (?api=..., ?tab=..., ?q=..., Web Share Target)
   const params = new URLSearchParams(window.location.search);
 
   const apiParam = params.get("api");
@@ -1278,10 +1229,9 @@ async function init() {
   renderHistory();
   renderQueue(queue.items);
 
-  // Check backend health first so shared URLs immediately use Cloud Engine if available
   await probeBackend();
 
-  // Web Share Target API (Android/mobile Share -> KengDown) or direct ?url=...
+  // Web Share Target API (Android/mobile Share from YouTube app -> KengDown)
   const sharedRaw = [
     params.get("url"),
     params.get("share_url"),

@@ -1,5 +1,5 @@
-/* KengDown PWA Service Worker — Offline App Shell Cache (never caches /api/ streams) */
-const CACHE_NAME = "kengdown-shell-v1";
+/* KengDown PWA Service Worker v2 — Offline App Shell Cache (never caches /api/ streams) */
+const CACHE_NAME = "kengdown-shell-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -10,7 +10,6 @@ const SHELL_ASSETS = [
   "./assets/js/app.js",
   "./assets/js/api.js",
   "./assets/js/detector.js",
-  "./assets/js/direct-resolver.js",
   "./assets/js/queue.js",
   "./assets/js/storage.js",
   "./assets/icons/icon.svg",
@@ -40,12 +39,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  // Never intercept backend API requests, SSE event streams, or external file downloads
   if (url.pathname.includes("/api/") || url.origin !== self.location.origin) {
     return;
   }
 
-  // Network-first for HTML/CSS/JS so updates roll out immediately; fall back to offline cache
   event.respondWith(
     fetch(request)
       .then((response) => {

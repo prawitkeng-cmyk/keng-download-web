@@ -1,4 +1,4 @@
-"""yt-dlp + ffmpeg engine for 1,000+ video & audio platforms."""
+"""yt-dlp + ffmpeg engine dedicated to YouTube MP4 and MP3 downloads."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def get_ffmpeg_info() -> tuple[bool, str | None]:
 
 @contextmanager
 def temporary_cookies(cookies_text: str | None) -> Iterator[str | None]:
-    """Write per-request cookies.txt into an isolated 0600 temp file and delete immediately after."""
+    """Write per-request cookies.txt into an isolated temp file and delete immediately after."""
     if cookies_text and cookies_text.strip():
         fd, path = tempfile.mkstemp(prefix="kengdown_ck_", suffix=".txt")
         try:
@@ -73,24 +73,19 @@ def friendly_ytdlp_error(exc: Exception) -> str:
     low = raw.lower()
     if "sign in to confirm" in low or "not a bot" in low or "confirm your age" in low:
         return (
-            "แพลตฟอร์มนี้ต้องการการยืนยันตัวตน (Cookies) สำหรับวิดีโอนี้ "
-            "กรุณาอัปโหลดไฟล์ cookies.txt ในหน้าตั้งค่าหรือตัวเลือกเสริมแล้วลองใหม่"
+            "YouTube ขอให้ยืนยันตัวตนสำหรับวิดีโอนี้ "
+            "กรุณาอัปโหลดไฟล์ cookies.txt ในตัวเลือกเสริมแล้วลองใหม่อีกครั้ง"
         )
     if "private video" in low or "this video is private" in low:
-        return "วิดีโอนี้ตั้งค่าเป็นส่วนตัว (Private) ไม่สามารถดาวน์โหลดได้โดยไม่มีสิทธิ์เข้าถึง"
-    if "drm" in low or "widevine" in low:
-        return "เนื้อหานี้มีการป้องกัน DRM ไม่รองรับการดาวน์โหลด"
+        return "วิดีโอ YouTube นี้ตั้งค่าเป็นส่วนตัว (Private) ไม่สามารถดาวน์โหลดได้"
+    if "members-only" in low or "join this channel" in low:
+        return "วิดีโอนี้สำหรับสมาชิกช่อง (Members-only) ต้องใช้ cookies.txt ของบัญชีที่เป็นสมาชิก"
     if "unavailable" in low or "video unavailable" in low:
-        return "ไม่พบวิดีโอหรือเนื้อหานี้ถูกลบ / จำกัดพื้นที่รับชม"
-    if "unsupported url" in low:
-        return "yt-dlp ไม่รองรับรูปแบบลิงก์นี้โดยตรง"
+        return "ไม่พบวิดีโอ YouTube นี้ (อาจถูกลบหรือจำกัดภูมิภาค)"
     if "http error 429" in low or "too many requests" in low:
-        return "ปลายทางจำกัดอัตราคำขอชั่วคราว (HTTP 429) กรุณารอสักครู่หรือใช้ cookies.txt"
-    if "http error 403" in low:
-        return "เซิร์ฟเวอร์ปลายทางปฏิเสธการเข้าถึง (HTTP 403) ลองใส่ cookies.txt หรือลองใหม่อีกครั้ง"
-    # Strip verbose yt-dlp ANSI/prefix noise
+        return "YouTube จำกัดอัตราคำขอชั่วคราว (HTTP 429) กรุณารอสักครู่หรือใส่ cookies.txt"
     clean = raw.replace("ERROR:", "").strip()
-    return clean[:320] if clean else "ไม่สามารถดึงข้อมูลจากลิงก์นี้ได้"
+    return clean[:320] if clean else "ไม่สามารถดึงข้อมูลจากลิงก์ YouTube นี้ได้"
 
 
 def _simplify_codec(codec: str | None) -> str | None:
@@ -122,30 +117,27 @@ def _estimate_size(fmt: dict[str, Any], duration: float | None) -> int | None:
     return None
 
 
-def _build_curated_formats(info: dict[str, Any], ffmpeg_ok: bool) -> list[FormatOption]:
-    """Build clean, deduplicated quality options (4K -> 360p + MP3/M4A)."""
+def _build_youtube_formats(info: dict[str, Any], ffmpeg_ok: bool) -> list[FormatOption]:
+    """Build clean YouTube MP4 video options (4K -> 360p) + MP3 audio options (320/192/128k)."""
     raw_formats = info.get("formats") or []
     duration = info.get("duration")
     options: list[FormatOption] = []
 
-    # 1. Best combined preset
+    # 1. Best automatic MP4 preset
     options.append(
         FormatOption(
             id="best_mp4",
-            label="คุณภาพสูงสุดอัตโนมัติ (MP4)",
+            label="วิดีโอคุณภาพสูงสุดอัตโนมัติ (MP4)",
             ext="mp4",
             kind="video",
             resolution="สูงสุด",
-            vcodec="Auto",
+            vcodec="H.264 / Auto",
             acodec="AAC",
-            has_video=True,
-            has_audio=True,
             recommended=True,
         )
     )
 
-    # 2. Group video formats by height, picking the best codec/bitrate per resolution
-    by_height: dict[int, dict[str, Any]] = {}
+    # 2. Deduplicated MP4 resolutions (prefer H.264 / MP4 for maximum mobile & desktop playback)
     best_audio_size = 0
     for f in raw_formats:
         vcodec = f.get("vcodec")
@@ -155,6 +147,7 @@ def _build_curated_formats(info: dict[str, Any], ffmpeg_ok: bool) -> list[Format
             if a_size > best_audio_size:
                 best_audio_size = a_size
 
+    by_height: dict[int, dict[str, Any]] = {}
     for f in raw_formats:
         vcodec = f.get("vcodec")
         if not vcodec or vcodec == "none":
@@ -163,21 +156,21 @@ def _build_curated_formats(info: dict[str, Any], ffmpeg_ok: bool) -> list[Format
         if not height:
             continue
         height = int(height)
+        if height < 240:
+            continue
         has_audio = bool(f.get("acodec") and f.get("acodec") != "none")
-        # If ffmpeg is unavailable, prefer muxed formats
         if not ffmpeg_ok and not has_audio:
             continue
 
-        existing = by_height.get(height)
         ext = (f.get("ext") or "mp4").lower()
         tbr = float(f.get("tbr") or f.get("vbr") or 0)
-        # Prefer mp4/h264 for wide mobile/iOS compatibility at same resolution
         score = (
-            (20 if ext == "mp4" else 0)
-            + (15 if str(vcodec).lower().startswith("avc1") else 0)
+            (25 if ext == "mp4" else 0)
+            + (20 if str(vcodec).lower().startswith("avc1") else 0)
             + (10 if has_audio else 0)
             + min(tbr / 500.0, 10.0)
         )
+        existing = by_height.get(height)
         if existing is None or score > existing["_score"]:
             f_copy = dict(f)
             f_copy["_score"] = score
@@ -189,7 +182,11 @@ def _build_curated_formats(info: dict[str, Any], ffmpeg_ok: bool) -> list[Format
         has_audio = bool(f.get("acodec") and f.get("acodec") != "none")
         fmt_id = str(f.get("format_id"))
         if not has_audio and ffmpeg_ok:
-            selector = f"{fmt_id}+bestaudio[ext=m4a]/bestvideo[height<={height}]+bestaudio/best[height<={height}]"
+            selector = (
+                f"{fmt_id}+bestaudio[ext=m4a]/"
+                f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
+                f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
+            )
             est = (_estimate_size(f, duration) or 0) + best_audio_size
             est_size = est if est > 0 else None
         else:
@@ -210,83 +207,46 @@ def _build_curated_formats(info: dict[str, Any], ffmpeg_ok: bool) -> list[Format
             FormatOption(
                 id=selector,
                 label=f"{quality_name} ({res_tag})",
-                ext="mp4" if ffmpeg_ok else (f.get("ext") or "mp4"),
+                ext="mp4",
                 kind="video",
                 resolution=res_tag,
                 fps=fps,
                 vcodec=_simplify_codec(f.get("vcodec")),
-                acodec="AAC" if ffmpeg_ok else _simplify_codec(f.get("acodec")),
+                acodec="AAC",
                 filesize=est_size,
                 tbr=round(float(f["tbr"]), 1) if f.get("tbr") else None,
-                has_video=True,
-                has_audio=True,
-                direct_url=f.get("url") if has_audio and f.get("protocol") in ("http", "https") else None,
             )
         )
 
-    # 3. Audio-only presets
-    if ffmpeg_ok:
+    # 3. Dedicated MP3 bitrate options
+    for bitrate, label in (
+        ("320", "เสียง MP3 คุณภาพสูง (320 kbps)"),
+        ("192", "เสียง MP3 มาตรฐาน (192 kbps)"),
+        ("128", "เสียง MP3 ไฟล์เบา (128 kbps)"),
+    ):
+        est_mp3 = int(float(duration) * (int(bitrate) * 1000 / 8)) if duration else None
         options.append(
             FormatOption(
-                id="audio:mp3",
-                label="แยกเสียงอย่างเดียว (MP3 320kbps)",
+                id=f"audio:mp3:{bitrate}",
+                label=label,
                 ext="mp3",
                 kind="audio",
-                resolution="Audio",
+                resolution=f"{bitrate} kbps",
                 acodec="MP3",
-                filesize=int(duration * 40000) if duration else None,
-                has_video=False,
-                has_audio=True,
+                filesize=est_mp3,
             )
         )
-        options.append(
-            FormatOption(
-                id="audio:m4a",
-                label="แยกเสียงต้นฉบับ (M4A / AAC)",
-                ext="m4a",
-                kind="audio",
-                resolution="Audio",
-                acodec="AAC",
-                filesize=best_audio_size or None,
-                has_video=False,
-                has_audio=True,
-            )
-        )
-    else:
-        # Direct audio format fallback without ffmpeg conversion
-        audio_fmts = [
-            f for f in raw_formats
-            if (not f.get("vcodec") or f.get("vcodec") == "none")
-            and f.get("acodec") and f.get("acodec") != "none"
-        ]
-        if audio_fmts:
-            top_audio = sorted(audio_fmts, key=lambda x: float(x.get("abr") or x.get("tbr") or 0), reverse=True)[0]
-            options.append(
-                FormatOption(
-                    id=str(top_audio.get("format_id")),
-                    label=f"เสียงต้นฉบับ ({(top_audio.get('ext') or 'm4a').upper()})",
-                    ext=top_audio.get("ext") or "m4a",
-                    kind="audio",
-                    resolution="Audio",
-                    acodec=_simplify_codec(top_audio.get("acodec")),
-                    filesize=_estimate_size(top_audio, duration),
-                    has_video=False,
-                    has_audio=True,
-                    direct_url=top_audio.get("url") if top_audio.get("protocol") in ("http", "https") else None,
-                )
-            )
 
     return options
 
 
-def inspect_media(
+def inspect_youtube(
     url: str,
-    platform: str,
-    platform_label: str,
+    platform_label: str = "YouTube",
     cookies_text: str | None = None,
     include_playlist: bool = False,
 ) -> InspectResponse:
-    """Inspect a URL via yt-dlp without downloading the media file."""
+    """Inspect a YouTube video, Shorts, Music, or playlist URL."""
     ffmpeg_ok, _ = get_ffmpeg_info()
 
     with temporary_cookies(cookies_text) as cookie_path:
@@ -310,28 +270,22 @@ def inspect_media(
             raise RuntimeError(friendly_ytdlp_error(exc)) from exc
 
     if not info:
-        raise RuntimeError("ไม่พบข้อมูลสื่อจากลิงก์นี้")
+        raise RuntimeError("ไม่พบข้อมูลวิดีโอจากลิงก์ YouTube นี้")
 
-    extractor_label = info.get("extractor_key") or platform_label
-    final_label = platform_label if platform != "web" else str(extractor_label)
-
-    # Playlist or multi-video post (e.g. X post with multiple videos, YouTube playlist)
-    if info.get("_type") in ("playlist", "multi_video") and info.get("entries"):
+    # Playlist response
+    if info.get("_type") == "playlist" and info.get("entries"):
         raw_entries = [e for e in info["entries"] if e][: settings.MAX_PLAYLIST_ITEMS]
         entries: list[MediaEntry] = []
         for idx, item in enumerate(raw_entries, start=1):
+            vid = item.get("id")
             item_url = item.get("webpage_url") or item.get("url") or url
-            if item_url and not str(item_url).startswith(("http://", "https://")):
-                # YouTube flat playlist IDs
-                if "youtube" in str(info.get("extractor", "")).lower():
-                    item_url = f"https://www.youtube.com/watch?v={item_url}"
+            if item_url and not str(item_url).startswith(("http://", "https://")) and vid:
+                item_url = f"https://www.youtube.com/watch?v={vid}"
             entries.append(
                 MediaEntry(
-                    id=str(item.get("id") or idx),
-                    title=str(item.get("title") or f"รายการที่ {idx}"),
+                    id=str(vid or idx),
+                    title=str(item.get("title") or f"วิดีโอที่ {idx}"),
                     url=str(item_url),
-                    ext=item.get("ext") or "mp4",
-                    kind="video",
                     duration=item.get("duration"),
                     thumbnail=item.get("thumbnail")
                     or (item.get("thumbnails")[-1]["url"] if item.get("thumbnails") else None),
@@ -339,10 +293,10 @@ def inspect_media(
             )
         return InspectResponse(
             url=url,
-            platform=platform,
-            platform_label=final_label,
+            platform="youtube",
+            platform_label="YouTube Playlist",
             engine="yt-dlp",
-            title=str(info.get("title") or "รายการเพลย์ลิสต์"),
+            title=str(info.get("title") or "เพลย์ลิสต์ YouTube"),
             uploader=info.get("uploader") or info.get("channel"),
             thumbnail=info.get("thumbnail") or (entries[0].thumbnail if entries else None),
             webpage_url=info.get("webpage_url") or url,
@@ -355,62 +309,63 @@ def inspect_media(
                     ext="mp4",
                     kind="video",
                     resolution="สูงสุด",
+                    vcodec="H.264 / Auto",
+                    acodec="AAC",
                     recommended=True,
                 ),
                 FormatOption(
-                    id="audio:mp3",
-                    label="แยกเสียง MP3",
+                    id="audio:mp3:320",
+                    label="แยกเสียง MP3 (320 kbps)",
                     ext="mp3",
                     kind="audio",
-                    resolution="Audio",
-                    has_video=False,
+                    resolution="320 kbps",
+                    acodec="MP3",
                 ),
             ],
-            notes=[f"พบทั้งหมด {len(entries)} รายการ (รองรับสูงสุด {settings.MAX_PLAYLIST_ITEMS} รายการต่อครั้ง)"],
+            notes=[f"พบวิดีโอทั้งหมด {len(entries)} รายการ (รองรับสูงสุด {settings.MAX_PLAYLIST_ITEMS} รายการต่อครั้ง)"],
         )
 
     subtitles_dict = info.get("subtitles") or {}
     sub_langs = sorted(k for k in subtitles_dict.keys() if k != "live_chat")[:20]
 
-    formats = _build_curated_formats(info, ffmpeg_ok)
-    title = str(info.get("title") or "Untitled Media")
-    safe_base = sanitize_filename(title, fallback="media")
+    formats = _build_youtube_formats(info, ffmpeg_ok)
+    title = str(info.get("title") or "YouTube Video")
+    safe_base = sanitize_filename(title, fallback="youtube_video")
 
     notes: list[str] = []
     if not ffmpeg_ok:
-        notes.append("เซิร์ฟเวอร์ยังไม่ได้ติดตั้ง ffmpeg — จะเลือกเฉพาะไฟล์ที่มีภาพและเสียงรวมอยู่แล้ว")
+        notes.append("เซิร์ฟเวอร์ยังไม่ได้ติดตั้ง ffmpeg — ไม่สามารถรวม 1080p+/4K หรือแปลงเป็น MP3 ได้")
 
     return InspectResponse(
         url=url,
-        platform=platform,
-        platform_label=final_label,
+        platform="youtube",
+        platform_label=platform_label,
         engine="yt-dlp",
         title=title,
-        uploader=info.get("uploader") or info.get("channel") or info.get("creator"),
+        uploader=info.get("uploader") or info.get("channel"),
         duration=float(info["duration"]) if info.get("duration") is not None else None,
         thumbnail=info.get("thumbnail"),
         webpage_url=info.get("webpage_url") or url,
         filename=f"{safe_base}.mp4",
         is_playlist=False,
-        can_direct_stream=False,
         formats=formats,
         subtitles=sub_langs,
         notes=notes,
     )
 
 
-def download_media_job(
+def download_youtube_job(
     url: str,
     dest_dir: Path,
-    mode: str = "auto",
+    mode: str = "mp4",
     format_id: str | None = None,
-    audio_format: str = "mp3",
+    mp3_bitrate: str = "320",
     subtitle_lang: str | None = None,
     cookies_text: str | None = None,
     on_progress: Callable[[dict[str, Any]], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> Path:
-    """Download and optionally merge/convert media into dest_dir, returning final file path."""
+    """Download a YouTube video as MP4 or extract audio as MP3."""
     dest_dir.mkdir(parents=True, exist_ok=True)
     ffmpeg_ok, _ = get_ffmpeg_info()
 
@@ -423,29 +378,34 @@ def download_media_job(
         if on_progress:
             on_progress(d)
 
-    want_audio = mode == "audio" or (format_id or "").startswith("audio:")
-    selected_audio_ext = audio_format
-    if format_id and format_id.startswith("audio:"):
-        selected_audio_ext = format_id.split(":", 1)[1]
+    want_mp3 = mode in ("mp3", "audio") or (format_id or "").startswith("audio:mp3")
+    selected_bitrate = mp3_bitrate if mp3_bitrate in ("320", "192", "128") else "320"
+    if format_id and format_id.startswith("audio:mp3:"):
+        cand = format_id.split(":")[-1]
+        if cand in ("320", "192", "128"):
+            selected_bitrate = cand
 
-    if want_audio:
+    if want_mp3 and not ffmpeg_ok:
+        raise RuntimeError("ต้องติดตั้ง ffmpeg บนเซิร์ฟเวอร์เพื่อแปลงไฟล์เป็น MP3")
+
+    if want_mp3:
         fmt_selector = "bestaudio/best"
-    elif format_id and format_id not in ("best_mp4", "auto"):
+    elif format_id and format_id not in ("best_mp4", "auto", "mp4"):
         fmt_selector = format_id
     else:
         fmt_selector = (
-            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
             if ffmpeg_ok
             else "best[ext=mp4]/best"
         )
 
     postprocessors: list[dict[str, Any]] = []
-    if want_audio and ffmpeg_ok:
+    if want_mp3:
         postprocessors.append(
             {
                 "key": "FFmpegExtractAudio",
-                "preferredcodec": selected_audio_ext,
-                "preferredquality": "320" if selected_audio_ext == "mp3" else "0",
+                "preferredcodec": "mp3",
+                "preferredquality": selected_bitrate,
             }
         )
 
@@ -467,9 +427,9 @@ def download_media_job(
             "postprocessors": postprocessors,
             "http_headers": {"User-Agent": DEFAULT_UA},
         }
-        if not want_audio and ffmpeg_ok:
+        if not want_mp3 and ffmpeg_ok:
             ydl_opts["merge_output_format"] = "mp4"
-        if subtitle_lang and ffmpeg_ok and not want_audio:
+        if subtitle_lang and ffmpeg_ok and not want_mp3:
             ydl_opts["writesubtitles"] = True
             ydl_opts["subtitleslangs"] = [subtitle_lang]
             ydl_opts["embedsubtitles"] = True
@@ -484,7 +444,6 @@ def download_media_job(
         except Exception as exc:
             raise RuntimeError(friendly_ytdlp_error(exc)) from exc
 
-    # Locate the final produced media file in dest_dir
     candidates = [
         p for p in dest_dir.iterdir()
         if p.is_file() and not p.name.endswith((".part", ".ytdl", ".temp", ".vtt", ".srt"))

@@ -1,4 +1,4 @@
-"""Async background download job manager with SSE broadcasting and TTL cleanup."""
+"""Async background YouTube MP4/MP3 download job manager with SSE and TTL cleanup."""
 
 from __future__ import annotations
 
@@ -10,23 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-import httpx
-
 from .config import settings
-from .engines.detector import detect_target
-from .engines.ytdlp_engine import DEFAULT_UA, download_media_job
+from .engines.detector import parse_youtube_url
+from .engines.ytdlp_engine import download_youtube_job
 from .models import DownloadRequest, JobSnapshot
 from .security import sanitize_filename, validate_public_url
-
-
-@dataclass
-class StreamTicket:
-    ticket_id: str
-    target_url: str
-    filename: str
-    headers: dict[str, str]
-    created_at: float
-    expires_at: float
 
 
 @dataclass
@@ -81,11 +69,10 @@ class JobRecord:
 
 
 class JobManager:
-    """Coordinates download jobs, SSE listeners, stream tickets, and disk cleanup."""
+    """Coordinates YouTube MP4/MP3 download jobs, SSE listeners, and automatic TTL disk cleanup."""
 
     def __init__(self) -> None:
         self._jobs: dict[str, JobRecord] = {}
-        self._tickets: dict[str, StreamTicket] = {}
         self._semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_JOBS)
         self._cleanup_task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -121,36 +108,6 @@ class JobManager:
     def get_job(self, job_id: str) -> JobRecord | None:
         return self._jobs.get(job_id)
 
-    def create_stream_ticket(
-        self,
-        target_url: str,
-        filename: str,
-        headers: dict[str, str] | None = None,
-        ttl_seconds: int = 600,
-    ) -> StreamTicket:
-        validate_public_url(target_url)
-        now = time.time()
-        ticket_id = secrets.token_urlsafe(24)
-        ticket = StreamTicket(
-            ticket_id=ticket_id,
-            target_url=target_url,
-            filename=sanitize_filename(filename or "download"),
-            headers=dict(headers or {}),
-            created_at=now,
-            expires_at=now + ttl_seconds,
-        )
-        self._tickets[ticket_id] = ticket
-        return ticket
-
-    def get_stream_ticket(self, ticket_id: str) -> StreamTicket | None:
-        ticket = self._tickets.get(ticket_id)
-        if not ticket:
-            return None
-        if time.time() > ticket.expires_at:
-            self._tickets.pop(ticket_id, None)
-            return None
-        return ticket
-
     def _notify(self, job: JobRecord) -> None:
         job.updated_at = time.time()
         snap = job.snapshot()
@@ -185,35 +142,31 @@ class JobManager:
                     if snap.status in ("ready", "error", "canceled"):
                         break
                 except asyncio.TimeoutError:
-                    # Heartbeat snapshot keeps cloud proxies from closing SSE stream
                     yield job.snapshot()
         finally:
             if q in job.subscribers:
                 job.subscribers.remove(q)
 
     async def create_job(self, req: DownloadRequest) -> JobSnapshot:
-        validate_public_url(req.url)
-        if req.direct_url:
-            validate_public_url(req.direct_url)
+        clean_url = validate_public_url(req.url)
+        target = parse_youtube_url(clean_url)
 
-        detected = detect_target(req.url)
         job_id = secrets.token_hex(8)
         file_ticket = secrets.token_urlsafe(20)
         work_dir = settings.DOWNLOAD_DIR / job_id
         work_dir.mkdir(parents=True, exist_ok=True)
 
-        title = req.filename or detected.platform_label
         job = JobRecord(
             job_id=job_id,
             file_ticket=file_ticket,
-            url=req.url,
-            platform=detected.platform,
-            title=title,
+            url=clean_url,
+            platform="youtube",
+            title=target.platform_label,
             work_dir=work_dir,
             meta={
                 "mode": req.mode,
-                "format_id": req.format_id or "auto",
-                "platform_label": detected.platform_label,
+                "format_id": req.format_id or "best_mp4",
+                "platform_label": target.platform_label,
             },
         )
         self._jobs[job_id] = job
@@ -232,15 +185,7 @@ class JobManager:
             self._notify(job)
 
             try:
-                if req.mode == "direct" or req.direct_url:
-                    target = req.direct_url or req.url
-                    file_path = await self._download_direct_to_disk(
-                        job, target, req.filename, req.direct_headers
-                    )
-                else:
-                    file_path = await asyncio.to_thread(
-                        self._run_ytdlp_sync, job, req
-                    )
+                file_path = await asyncio.to_thread(self._run_ytdlp_sync, job, req)
 
                 if job.canceled:
                     job.status = "canceled"
@@ -249,7 +194,7 @@ class JobManager:
                     return
 
                 job.file_path = file_path
-                job.filename = sanitize_filename(req.filename or file_path.name)
+                job.filename = sanitize_filename(file_path.name)
                 job.title = job.filename
                 job.filesize = file_path.stat().st_size
                 job.downloaded_bytes = job.filesize
@@ -300,65 +245,17 @@ class JobManager:
                 self._notify_threadsafe(job)
 
         assert job.work_dir is not None
-        return download_media_job(
-            url=req.url,
+        return download_youtube_job(
+            url=job.url,
             dest_dir=job.work_dir,
             mode=req.mode,
             format_id=req.format_id,
-            audio_format=req.audio_format,
+            mp3_bitrate=req.mp3_bitrate,
             subtitle_lang=req.subtitle_lang,
             cookies_text=req.cookies,
             on_progress=on_progress,
             cancel_check=lambda: job.canceled,
         )
-
-    async def _download_direct_to_disk(
-        self,
-        job: JobRecord,
-        target_url: str,
-        filename_hint: str | None,
-        extra_headers: dict[str, str],
-    ) -> Path:
-        assert job.work_dir is not None
-        validate_public_url(target_url)
-        headers = {"User-Agent": DEFAULT_UA, **extra_headers}
-        safe_name = sanitize_filename(filename_hint or "download.bin")
-        out_path = job.work_dir / safe_name
-
-        started = time.monotonic()
-        last_push = 0.0
-        downloaded = 0
-
-        async with httpx.AsyncClient(
-            headers=headers,
-            follow_redirects=True,
-            timeout=httpx.Timeout(connect=20.0, read=120.0, write=60.0, pool=20.0),
-        ) as client:
-            async with client.stream("GET", target_url) as resp:
-                resp.raise_for_status()
-                total_hdr = resp.headers.get("content-length")
-                total = int(total_hdr) if total_hdr and total_hdr.isdigit() else None
-                job.total_bytes = total
-
-                with out_path.open("wb") as fh:
-                    async for chunk in resp.aiter_bytes(chunk_size=128 * 1024):
-                        if job.canceled:
-                            raise RuntimeError("ผู้ใช้ยกเลิกการดาวน์โหลด")
-                        fh.write(chunk)
-                        downloaded += len(chunk)
-                        job.downloaded_bytes = downloaded
-                        now = time.monotonic()
-                        elapsed = max(now - started, 0.05)
-                        job.speed = downloaded / elapsed
-                        if total and total > 0:
-                            job.progress = min(99.5, (downloaded / total) * 100.0)
-                            if job.speed > 0:
-                                job.eta = int((total - downloaded) / job.speed)
-                        if now - last_push >= 0.25:
-                            last_push = now
-                            self._notify(job)
-
-        return out_path
 
     def cancel_job(self, job_id: str) -> bool:
         job = self._jobs.get(job_id)
@@ -380,11 +277,6 @@ class JobManager:
         while True:
             await asyncio.sleep(120)
             now = time.time()
-            # Expire stream tickets
-            for tid, t in list(self._tickets.items()):
-                if now > t.expires_at:
-                    self._tickets.pop(tid, None)
-            # Expire completed / errored jobs past TTL
             for jid, job in list(self._jobs.items()):
                 if job.status in ("ready", "error", "canceled"):
                     if now - job.updated_at > settings.JOB_TTL_SECONDS:

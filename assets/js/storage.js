@@ -1,15 +1,15 @@
-/* LocalStorage settings/history + SessionStorage cookies for KengDown */
+/* LocalStorage settings/history + SessionStorage cookies for KengDown YouTube MP4/MP3 */
 
-const SETTINGS_KEY = "kengdown.settings.v1";
-const HISTORY_KEY = "kengdown.history.v1";
+const SETTINGS_KEY = "kengdown.yt.settings.v2";
+const HISTORY_KEY = "kengdown.yt.history.v2";
 const THEME_KEY = "kengdown.theme";
 const COOKIES_KEY = "kengdown.session.cookies";
 
 const DEFAULT_SETTINGS = {
   apiBase: "",
   apiKey: "",
-  mode: "auto",
-  audioFormat: "mp3",
+  mode: "mp4", // "mp4" | "mp3"
+  mp3Bitrate: "320", // "320" | "192" | "128"
   includePlaylist: false,
   autoSave: true,
 };
@@ -17,7 +17,19 @@ const DEFAULT_SETTINGS = {
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) {
+      // Carry over existing Cloud Backend settings if user already configured v1
+      const legacyRaw = localStorage.getItem("kengdown.settings.v1");
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        return {
+          ...DEFAULT_SETTINGS,
+          apiBase: legacy.apiBase || "",
+          apiKey: legacy.apiKey || "",
+        };
+      }
+      return { ...DEFAULT_SETTINGS };
+    }
     const parsed = JSON.parse(raw);
     return { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === "object" ? parsed : {}) };
   } catch {
@@ -30,7 +42,7 @@ export function saveSettings(patch) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
   } catch {
-    // Ignore storage quota errors in private browsing
+    // Ignore quota errors
   }
   return merged;
 }
@@ -99,13 +111,13 @@ export function saveHistory(items) {
 
 export function addHistoryItem(entry) {
   const list = loadHistory();
+  const ext = entry.ext === "mp3" ? "mp3" : "mp4";
   const item = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     url: entry.url,
     title: entry.title || entry.filename || entry.url,
-    platform: entry.platform || "web",
-    platformLabel: entry.platformLabel || entry.platform || "ลิงก์",
-    formatLabel: entry.formatLabel || "",
+    ext,
+    formatLabel: entry.formatLabel || ext.toUpperCase(),
     filesize: entry.filesize || null,
     createdAt: Date.now(),
   };
